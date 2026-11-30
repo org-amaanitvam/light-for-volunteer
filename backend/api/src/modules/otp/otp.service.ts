@@ -109,6 +109,7 @@ export class OtpService {
 
       this.logger.error(
         `OTP email delivery failed for ${email}`,
+        error instanceof Error ? error.stack : String(error),
       );
 
       throw new ServiceUnavailableException(
