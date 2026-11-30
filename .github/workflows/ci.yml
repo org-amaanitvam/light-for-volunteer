@@ -59,6 +59,7 @@ jobs:
       GOOGLE_CALLBACK_URL: http://localhost:3001/api/auth/google/callback
       THROTTLE_AUTH_TTL: "60"
       THROTTLE_AUTH_LIMIT: "1000"
+      OTP_HASH_SECRET: test-only-otp-secret-0123456789abcdef0123456789
 
     steps:
       - uses: actions/checkout@v4
