@@ -1,9 +1,9 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Organisation } from '../../database/entities/organisation.entity';
 import { VerificationStatus } from '../../database/enums/verification-status.enum';
-import { ReviewOrganisationDto } from '../../dtos/organisation/review-organisation.dto';
+// import { ReviewOrganisationDto } from '../../dtos/organisation/review-organisation.dto';
 import { Opportunity } from '../../database/entities/opportunity.entity';
 import { OpportunityStatus } from '../../database/enums/opportunity-status.enum';
 import { ReviewOpportunityDto } from '../../dtos/opportunity/review-opportunity.dto';
@@ -18,6 +18,12 @@ import { Application } from '../../database/entities/application.entity';
 import { StorageService } from '../storage/storage.service';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { PresignDownloadDto } from '../../dtos/storage/storage.dto';
+import { EmailService } from '../email/email.service';
+import { OrganisationMemberRole } from '../../database/enums/organisation-member-role.enum';
+import { OrganisationMemberStatus } from '../../database/enums/organisation-member-status.enum';
+import { organisationApprovedTemplate } from '../email/templetes/organisation-approved.template';
+import { organisationRejectedTemplate } from '../email/templetes/organisation-rejected.template';
+import { organisationInformationRequestedTemplate } from '../email/templetes/organisation-information-requested.template';
 
 type OrganisationReviewAction =
   | 'approve'
@@ -26,6 +32,8 @@ type OrganisationReviewAction =
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     @InjectRepository(Organisation)
     private readonly organisationRepository: Repository<Organisation>,
@@ -45,6 +53,8 @@ export class AdminService {
     private readonly applicationRepository: Repository<Application>,
 
     private readonly storageService: StorageService,
+
+    private readonly emailService: EmailService,
   ) { }
 
   //Implementation for Organisation Pending/Verification Service
@@ -74,62 +84,59 @@ export class AdminService {
     });
   }
 
-  async reviewOrganisation(
-    id: string,
-    adminId: string,
-    dto: ReviewOrganisationDto,
-  ) {
-    return this.dataSource.transaction(async (manager) => {
-      const organisationRepo = manager.getRepository(Organisation);
-      const auditRepo = manager.getRepository(AuditLog);
+  // async reviewOrganisation(id: string, adminId: string, dto: ReviewOrganisationDto,
+  // ) {
+  //   return this.dataSource.transaction(async (manager) => {
+  //     const organisationRepo = manager.getRepository(Organisation);
+  //     const auditRepo = manager.getRepository(AuditLog);
 
-      const organisation = await organisationRepo.findOne({
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
+  //     const organisation = await organisationRepo.findOne({
+  //       where: { id },
+  //       lock: { mode: 'pessimistic_write' },
+  //     });
 
-      if (!organisation) {
-        throw new NotFoundException('Organisation not found');
-      }
+  //     if (!organisation) {
+  //       throw new NotFoundException('Organisation not found');
+  //     }
 
-      if (organisation.verification_status !== VerificationStatus.PENDING) {
-        throw new ConflictException('Organisation is not awaiting verification');
-      }
+  //     if (organisation.verification_status !== VerificationStatus.PENDING) {
+  //       throw new ConflictException('Organisation is not awaiting verification');
+  //     }
 
-      const previousStatus = organisation.verification_status;
-      organisation.verification_status = dto.status;
-      const updated = await organisationRepo.save(organisation);
+  //     const previousStatus = organisation.verification_status;
+  //     organisation.verification_status = dto.status;
+  //     const updated = await organisationRepo.save(organisation);
 
-      await auditRepo.save(
-        auditRepo.create({
-          admin: { id: adminId } as User,
-          action:
-            dto.status === VerificationStatus.VERIFIED
-              ? 'ORGANISATION_VERIFIED'
-              : 'ORGANISATION_REJECTED',
-          entity_type: 'organisation',
-          entity_id: updated.id,
-          details: {
-            organisation_name: updated.org_name,
-            previous_status: previousStatus,
-            new_status: updated.verification_status,
-          },
-        }),
-      );
+  //     await auditRepo.save(
+  //       auditRepo.create({
+  //         admin: { id: adminId } as User,
+  //         action:
+  //           dto.status === VerificationStatus.VERIFIED
+  //             ? 'ORGANISATION_VERIFIED'
+  //             : 'ORGANISATION_REJECTED',
+  //         entity_type: 'organisation',
+  //         entity_id: updated.id,
+  //         details: {
+  //           organisation_name: updated.org_name,
+  //           previous_status: previousStatus,
+  //           new_status: updated.verification_status,
+  //         },
+  //       }),
+  //     );
 
-      return {
-        message:
-          dto.status === VerificationStatus.VERIFIED
-            ? 'Organisation approved successfully'
-            : 'Organisation rejected successfully',
-        organisation: {
-          id: updated.id,
-          org_name: updated.org_name,
-          verification_status: updated.verification_status,
-        },
-      };
-    });
-  }
+  //     return {
+  //       message:
+  //         dto.status === VerificationStatus.VERIFIED
+  //           ? 'Organisation approved successfully'
+  //           : 'Organisation rejected successfully',
+  //       organisation: {
+  //         id: updated.id,
+  //         org_name: updated.org_name,
+  //         verification_status: updated.verification_status,
+  //       },
+  //     };
+  //   });
+  // }
 
   //Implementation for Opportunity Pending/Verification Service
   async getPendingOpportunities() {
@@ -458,9 +465,7 @@ export class AdminService {
     };
   }
 
-  async getOrganisationDocument(
-    organisationId: string,
-    user: JwtAccessPayload,
+  async getOrganisationDocument(organisationId: string, user: JwtAccessPayload,
   ) {
     const organisation = await this.organisationRepository.findOne({
       where: { id: organisationId },
@@ -495,6 +500,7 @@ export class AdminService {
     };
   }
 
+  //Review organisation with Reason
   async reviewOrganisationWithReason(
     organisationId: string,
     adminId: string,
@@ -505,14 +511,18 @@ export class AdminService {
       throw new BadRequestException('Reason is required');
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    // Step 1: Update organisation and audit log inside transaction.
+    const result = await this.dataSource.transaction(async (manager) => {
       const organisationRepo = manager.getRepository(Organisation);
       const auditRepo = manager.getRepository(AuditLog);
 
-      const organisation = await organisationRepo.findOne({
-        where: { id: organisationId },
-        lock: { mode: 'pessimistic_write' },
-      });
+      // First, lock ONLY the organisation row.
+      // Do not load relations in this query.
+      const organisation = await organisationRepo
+        .createQueryBuilder('organisation')
+        .setLock('pessimistic_write')
+        .where('organisation.id = :id', { id: organisationId })
+        .getOne();
 
       if (!organisation) {
         throw new NotFoundException('Organisation not found');
@@ -524,6 +534,20 @@ export class AdminService {
         throw new BadRequestException(
           'Only pending organisations can be reviewed',
         );
+      }
+
+      // Load members and users separately, without pessimistic locking.
+      const organisationWithMembers = await organisationRepo.findOne({
+        where: { id: organisationId },
+        relations: {
+          members: {
+            user: true,
+          },
+        },
+      });
+
+      if (!organisationWithMembers) {
+        throw new NotFoundException('Organisation not found');
       }
 
       const previousStatus = organisation.verification_status;
@@ -543,7 +567,6 @@ export class AdminService {
           break;
 
         case 'request_information':
-          // Keep the organisation pending.
           newStatus = VerificationStatus.PENDING;
           auditAction = 'ORGANISATION_INFORMATION_REQUESTED';
           break;
@@ -566,14 +589,71 @@ export class AdminService {
         },
       });
 
+      // Find the organisation owner.
+      const owner = organisationWithMembers.members?.find(
+        (member) =>
+          member.role === OrganisationMemberRole.OWNER &&
+          member.status !== OrganisationMemberStatus.REMOVED &&
+          !!member.user?.email,
+      );
+
       return {
-        message: 'Organisation review completed successfully',
-        organisation_id: organisation.id,
-        verification_status: newStatus,
-        action,
-        reason: reason ?? null,
+        response: {
+          message: 'Organisation review completed successfully',
+          organisation_id: organisation.id,
+          verification_status: newStatus,
+          action,
+          reason: reason ?? null,
+        },
+        organisationName: organisation.org_name,
+        recipientEmail: owner?.user?.email ?? null,
       };
     });
+
+    // Step 2: Send email only after transaction commits.
+    if (!result.recipientEmail) {
+      this.logger.warn(
+        `No organisation owner email found for organisation ${organisationId}`,
+      );
+
+      return {
+        ...result.response,
+        email_notification: 'not_sent',
+      };
+    }
+
+    // Generate email using the appropriate template.
+    const email =
+      action === 'approve'
+        ? organisationApprovedTemplate(result.organisationName)
+        : action === 'reject'
+          ? organisationRejectedTemplate(result.organisationName, reason!)
+          : organisationInformationRequestedTemplate(
+            result.organisationName,
+            reason!,
+          );
+
+    try {
+      await this.emailService.sendEmail({
+        to: result.recipientEmail,
+        ...email,
+      });
+
+      return {
+        ...result.response,
+        email_notification: 'sent',
+      };
+    } catch (error) {
+      this.logger.error(
+        `Organisation review email failed for ${organisationId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      return {
+        ...result.response,
+        email_notification: 'failed',
+      };
+    }
   }
 
   async exportApplications(adminId: string): Promise<string> {
