@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ReviewOrganisationDto } from '../../dtos/organisation/review-organisation.dto';
+// import { ReviewOrganisationDto } from '../../dtos/organisation/review-organisation.dto';
 import { ReviewOpportunityDto } from '../../dtos/opportunity/review-opportunity.dto';
 import { ResolveReportDto } from '../../dtos/report/resolve-report.dto';
 import { AdminService } from './admin.service';
@@ -33,15 +33,15 @@ export class AdminController {
     return this.service.getPendingOrganisations();
   }
 
-  @Roles('admin')
-  @Patch('organisations/:id/verify')
-  reviewOrganisation(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser('sub') adminId: string,
-    @Body() dto: ReviewOrganisationDto,
-  ) {
-    return this.service.reviewOrganisation(id, adminId, dto);
-  }
+  // @Roles('admin')
+  // @Patch('organisations/:id/verify')
+  // reviewOrganisation(
+  //   @Param('id', ParseUUIDPipe) id: string,
+  //   @CurrentUser('sub') adminId: string,
+  //   @Body() dto: ReviewOrganisationDto,
+  // ) {
+  //   return this.service.reviewOrganisation(id, adminId, dto);
+  // }
 
   @Roles('admin')
   @Get('opportunities/pending')
