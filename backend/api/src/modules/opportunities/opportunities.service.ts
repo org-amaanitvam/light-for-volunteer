@@ -201,11 +201,7 @@ export class OpportunitiesService {
   }> {
     const qb = this.opportunityRepo
       .createQueryBuilder('opp')
-      .leftJoinAndSelect('opp.organisation', 'org')
-      .leftJoin('org.members', 'orgOwner', 'orgOwner.role = :ownerRole AND orgOwner.status = :approvedStatus', {
-        ownerRole: OrganisationMemberRole.OWNER,
-        approvedStatus: OrganisationMemberStatus.APPROVED,
-      });
+      .leftJoinAndSelect('opp.organisation', 'org');
 
     const searchParam = (query.search || query.q || '').trim();
     const typeParam = query.type;
@@ -227,7 +223,10 @@ export class OpportunitiesService {
         qb.andWhere('opp.status = :status', { status: requestedStatus });
       } else if (isOrganisation && currentUser) {
         // Can filter by status for own organisation listings
-        qb.andWhere('opp.status = :status AND orgOwner.user_id = :userId', {
+        qb.leftJoin('org.members', 'orgOwner', 'orgOwner.role = :ownerRole AND orgOwner.status = :approvedStatus', {
+          ownerRole: OrganisationMemberRole.OWNER,
+          approvedStatus: OrganisationMemberStatus.APPROVED,
+        }).andWhere('opp.status = :status AND orgOwner.user_id = :userId', {
           status: requestedStatus,
           userId: currentUser.sub,
         });
