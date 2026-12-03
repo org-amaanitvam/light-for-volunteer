@@ -34,6 +34,7 @@ type OpportunityCard = {
   location: string;
   locationType: string;
   duration: string | null;
+  microTask: boolean;
   deadline: string | null;
   openings: number | null;
   pointsReward: number;
@@ -60,6 +61,7 @@ function toOpportunityCard(item: OpportunityItem): OpportunityCard {
     skills: item.skills_required || item.skills || [],
     location: item.city || item.location || "Location in drive",
     locationType: item.location_type || item.locationType || "Remote",
+    microTask: Boolean(item.microTask),
     duration: item.duration?.trim() ? item.duration.trim() : null,
     deadline: item.deadline ? item.deadline.slice(0, 10) : null,
     openings: typeof item.openings === "number" ? item.openings : null,
@@ -105,6 +107,7 @@ function OpportunitiesContent() {
 
   // URL Query Parameters
   const paramSearch = searchParams.get("search") || searchParams.get("q") || "";
+  const microOnly = searchParams.get("microTask") === "true";
   const paramCity = searchParams.get("city") || "";
   const paramCategory = searchParams.get("category") || "";
   const paramLocationType = searchParams.get("locationType") || "";
@@ -190,6 +193,7 @@ function OpportunitiesContent() {
         queryParams.search = paramSearch.trim();
       }
       if (paramCity.trim()) queryParams.city = paramCity.trim();
+      if (microOnly) queryParams.microTask = "true";
       if (paramCategory.trim()) {
         queryParams.category = paramCategory.trim();
       }
@@ -217,7 +221,7 @@ function OpportunitiesContent() {
         setLoading(false);
       }
     }
-  }, [paramSearch, paramCity, paramCategory, paramLocationType, paramSkill, paramPage]);
+  }, [paramSearch, paramCity, microOnly, paramCategory, paramLocationType, paramSkill, paramPage]);
 
   // Trigger fetch when server-relevant filters or page changes
   useEffect(() => {
@@ -238,6 +242,7 @@ function OpportunitiesContent() {
           queryParams.search = paramSearch.trim();
         }
         if (paramCity.trim()) queryParams.city = paramCity.trim();
+        if (microOnly) queryParams.microTask = "true";
         if (paramCategory.trim()) {
           queryParams.category = paramCategory.trim();
         }
@@ -276,7 +281,7 @@ function OpportunitiesContent() {
     return () => {
       active = false;
     };
-  }, [paramSearch, paramCity, paramCategory, paramLocationType, paramSkill, paramPage]);
+  }, [paramSearch, paramCity, microOnly, paramCategory, paramLocationType, paramSkill, paramPage]);
 
   // Keep focus and 20s background refresh for live data updates
   useEffect(() => {
@@ -581,6 +586,9 @@ function OpportunitiesContent() {
                   </button>
                 );
               })}
+              <button type="button" aria-pressed={microOnly} onClick={() => updateFilters({ microTask: microOnly ? null : "true" })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${microOnly ? "border-sky-700 bg-sky-700 text-white" : "border-sky-200 bg-white text-sky-800"}`}>
+                Micro-volunteering
+              </button>
             </div>
           </ScrollReveal>
         </div>
@@ -803,7 +811,7 @@ function OpportunitiesContent() {
                                     size={14}
                                     className="shrink-0 text-[#0369a1]"
                                   />
-                                  <span>{opp.duration}</span>
+                                  <span>{opp.microTask ? "One-hour micro-task" : opp.duration}</span>
                                 </div>
                               )}
 

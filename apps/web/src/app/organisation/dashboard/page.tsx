@@ -33,9 +33,13 @@ import {
   ArrowRight
 } from "lucide-react";
 
+import { AttendanceCode } from "@/components/volunteer/attendance-code";
+
 type Opportunity = {
   id: string;
   city: string;
+  mode: string;
+  microTask: boolean;
   title: string;
   category: string;
   location: string;
@@ -58,6 +62,8 @@ const CATEGORIES = [
 
 const EMPTY_FORM = {
   title: "",
+  mode: "On-site",
+  microTask: false,
   category: "Community Outreach",
   location: "",
   date: "",
@@ -69,6 +75,8 @@ function toDashboardOpportunity(item: OpportunityItem): Opportunity {
   return {
     id: item.id,
     city: item.city ?? "",
+    mode: item.locationType || item.location_type || "On-site",
+    microTask: Boolean(item.microTask),
     title: item.title,
     category: item.category,
     location: item.city || item.locationType || item.location_type || "On-site",
@@ -99,6 +107,7 @@ export default function OrganisationDashboard() {
   const [pool, setPool] = useState<{
     driveId: string; page: number; volunteers: { id: string; name: string }[]; hasMore: boolean;
   } | null>(null);
+  const [attendanceDrive, setAttendanceDrive] = useState<string | null>(null);
   const [operationsBusy, setOperationsBusy] = useState(false);
 
 
@@ -203,7 +212,8 @@ export default function OrganisationDashboard() {
   }
 
   async function handleStatusChange(applicationId: string, status: ApplicationItem["status"], opportunityId: string) {
-    if (status === "completed") {
+    const microTask = opportunities.find((drive) => drive.id === opportunityId)?.microTask;
+    if (status === "completed" && !microTask) {
       const targetApp = applicants[opportunityId]?.find(a => a.id === applicationId);
       setHoursModalApp({
         id: applicationId,
@@ -308,6 +318,8 @@ export default function OrganisationDashboard() {
   function startEdit(opportunity: Opportunity) {
     setForm({
       title: opportunity.title,
+      mode: opportunity.mode,
+      microTask: opportunity.microTask,
       category: opportunity.category,
       location: opportunity.city,
       date: opportunity.date,
@@ -327,7 +339,7 @@ export default function OrganisationDashboard() {
       return;
     }
     const slots = Number(form.slots);
-    if ((!editingId && !form.location.trim()) || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
+    if ((form.mode !== "Remote" && !form.location.trim()) || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
       setFeedbackMessage({ type: "error", text: "Enter a valid location, upcoming date, and positive whole number of openings." });
       setStep(2);
       return;
@@ -343,7 +355,8 @@ export default function OrganisationDashboard() {
       title: form.title.trim(),
       description: form.description.trim(),
       category: form.category,
-      city: form.location.trim(),
+      city: form.mode === "Remote" ? "" : form.location.trim(),
+      locationType: form.mode,
       openings: slots,
       deadline: form.date,
     };
@@ -356,7 +369,7 @@ export default function OrganisationDashboard() {
         );
         setFeedbackMessage({ type: "success", text: "Opportunity updated successfully." });
       } else {
-        const created = await api.createOpportunity({ ...payload, type: "Volunteering", locationType: "On-site", duration: "Flexible" });
+        const created = await api.createOpportunity({ ...payload, type: "Volunteering", microTask: form.microTask, duration: form.microTask ? "1 hour" : "Flexible" });
         setOpportunities((previous) => [toDashboardOpportunity(created), ...previous]);
         setFeedbackMessage({ 
           type: "success", 
@@ -753,6 +766,11 @@ export default function OrganisationDashboard() {
                           Past volunteers
                         </button>
                       )}
+                      {opportunity.status === "live" && !opportunity.microTask && opportunity.mode !== "Remote" && (
+                        <button type="button" aria-expanded={attendanceDrive === opportunity.id} onClick={() => setAttendanceDrive(attendanceDrive === opportunity.id ? null : opportunity.id)} className="rounded-md border border-sky-300 px-2.5 py-1.5 text-xs font-semibold text-sky-800">
+                          Check-in QR
+                        </button>
+                      )}
                       {opportunity.status === "draft" && (
                         <button
                           type="button"
@@ -813,6 +831,9 @@ export default function OrganisationDashboard() {
                 </div>
 
                 {/* Expanded Applicant Dossier Drawer */}
+                {attendanceDrive === opportunity.id && opportunity.status === "live" && !opportunity.microTask && opportunity.mode !== "Remote" && (
+                  <AttendanceCode key={opportunity.id} driveId={opportunity.id} />
+                )}
                 {pool?.driveId === opportunity.id && (
                   <section className="space-y-2 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm">
                     <h3 className="font-semibold">Invite past volunteers</h3>
@@ -864,6 +885,12 @@ export default function OrganisationDashboard() {
                               key={app.id}
                               className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
                             >
+                              {opportunity.microTask && app.work_submission && (
+                                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                                  <p className="font-semibold">Submitted work</p>
+                                  <p className="mt-1 whitespace-pre-wrap break-words">{app.work_submission}</p>
+                                </div>
+                              )}
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                   <div className="flex items-center gap-2">
@@ -945,9 +972,10 @@ export default function OrganisationDashboard() {
                                       <button
                                         type="button"
                                         onClick={() => handleStatusChange(app.id, "completed", opportunity.id)}
-                                        className="rounded-md bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-800"
+                                        disabled={opportunity.microTask && !app.work_submission}
+                                        className="rounded-md bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
                                       >
-                                        Verify Completion
+                                        {opportunity.microTask ? "Approve work · 1 hour" : "Verify Completion"}
                                       </button>
                                       <button
                                         type="button"
@@ -1093,7 +1121,22 @@ export default function OrganisationDashboard() {
 
               {step === 2 && (
                 <div className="space-y-4">
-                  <div>
+                  {!editingId && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={form.microTask} onChange={(event) => {
+                        const microTask = event.target.checked;
+                        setForm((previous) => ({ ...previous, microTask, mode: microTask ? "Remote" : "On-site" }));
+                      }} />
+                      Micro-volunteering task · Remote, one hour
+                    </label>
+                  )}
+                  <label className="grid gap-1 text-sm">
+                    Participation mode
+                    <select value={form.mode} disabled={form.microTask} onChange={(event) => setForm((previous) => ({ ...previous, mode: event.target.value }))} className="rounded-lg border border-slate-300 p-2">
+                      <option>On-site</option><option>Hybrid</option><option>Remote</option>
+                    </select>
+                  </label>
+                  {form.mode !== "Remote" && <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
                       Location / City *
                     </label>
@@ -1105,7 +1148,7 @@ export default function OrganisationDashboard() {
                       className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-sky-600 focus:outline-hidden"
                       required
                     />
-                  </div>
+                  </div>}
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -1187,7 +1230,7 @@ export default function OrganisationDashboard() {
                         setFeedbackMessage({ type: "error", text: "Please enter a title." });
                         return;
                       }
-                      if (step === 2 && (!form.location.trim() || !form.date || Number(form.slots) < 1)) {
+                      if (step === 2 && ((form.mode !== "Remote" && !form.location.trim()) || !form.date || Number(form.slots) < 1)) {
                         setFeedbackMessage({ type: "error", text: "Enter location, upcoming date, and openings." });
                         return;
                       }

@@ -251,6 +251,8 @@ export class OpportunitiesService {
       }
     }
 
+    if (query.microTask === 'true') qb.andWhere('opp.micro_task = true');
+
     // Filter by Organization
     if (orgIdParam) {
       qb.andWhere('org.id = :orgId', { orgId: orgIdParam });

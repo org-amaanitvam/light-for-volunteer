@@ -48,6 +48,7 @@ export interface OpportunityItem {
   city?: string | null;
   location?: string | null;
   duration?: string | null;
+  microTask?: boolean;
   commitment?: string | null;
   student_friendly?: boolean;
   studentFriendly?: boolean;
@@ -87,6 +88,9 @@ export interface ApplicationItem {
   status: "applied" | "shortlisted" | "selected" | "completed" | "rejected";
   applied_at: string;
   completed_hours?: number;
+  micro_task?: boolean;
+  work_submission?: string | null;
+  verification_method?: "qr_check_in" | "micro_task_review" | null;
   volunteer?: { id: string; name: string; email: string; city?: string | null };
 }
 
@@ -185,6 +189,7 @@ export interface OpportunityQueryParams {
 }
 
 export interface CreateOpportunityInput {
+  microTask?: boolean;
   title: string;
   description: string;
   type: string;

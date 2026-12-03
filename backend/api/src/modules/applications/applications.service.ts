@@ -155,7 +155,7 @@ export class ApplicationsService {
 
     const applications = await this.applicationRepo.find({
       where: { opportunity: { id: opportunityId } },
-      relations: { volunteer: true },
+      relations: { opportunity: { organisation: true }, volunteer: true },
       order: { applied_at: 'ASC' },
     });
     return applications.map((application) => ({
@@ -350,6 +350,7 @@ export class ApplicationsService {
       id: application.id,
       opportunity_id: application.opportunity?.id,
       opportunity_title: application.opportunity?.title,
+      micro_task: application.opportunity?.micro_task ?? false,
       organisation: application.opportunity?.organisation?.org_name,
       volunteer_id: application.volunteer?.id,
       pitch_text: application.pitch_text,
