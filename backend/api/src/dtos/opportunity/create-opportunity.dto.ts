@@ -15,6 +15,10 @@ import { LocationType } from '../../database/enums/location-type.enum';
 import { OpportunityStatus } from '../../database/enums/opportunity-status.enum';
 
 export class CreateOpportunityDto {
+  @IsOptional()
+  @IsBoolean()
+  microTask?: boolean;
+
   @IsString()
   @IsNotEmpty()
   title: string;

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { Application, ApplicationStatusType, VolunteerProfileData } from "@/types/volunteer";
 import { calculateProfileCompletion } from "@/lib/volunteer-utils";
+import { Recommendations } from "@/components/volunteer/recommendations";
 import { api } from "@/lib/api";
 import {
   ClipboardList,
@@ -199,6 +200,8 @@ export default function VolunteerDashboardPage() {
           </div>
         </div>
       </section>
+
+      <Recommendations />
 
       {/* Profile Completion Card */}
       <Card className="border-[#bae6fd]/80 bg-white shadow-sm">

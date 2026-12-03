@@ -35,6 +35,7 @@ import {
 
 type Opportunity = {
   id: string;
+  city: string;
   title: string;
   category: string;
   location: string;
@@ -67,6 +68,7 @@ const EMPTY_FORM = {
 function toDashboardOpportunity(item: OpportunityItem): Opportunity {
   return {
     id: item.id,
+    city: item.city ?? "",
     title: item.title,
     category: item.category,
     location: item.city || item.locationType || item.location_type || "On-site",
@@ -94,6 +96,11 @@ export default function OrganisationDashboard() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pool, setPool] = useState<{
+    driveId: string; page: number; volunteers: { id: string; name: string }[]; hasMore: boolean;
+  } | null>(null);
+  const [operationsBusy, setOperationsBusy] = useState(false);
+
 
   // Drive form state
   const [showForm, setShowForm] = useState(false);
@@ -302,7 +309,7 @@ export default function OrganisationDashboard() {
     setForm({
       title: opportunity.title,
       category: opportunity.category,
-      location: opportunity.location,
+      location: opportunity.city,
       date: opportunity.date,
       slots: String(opportunity.slots),
       description: opportunity.description,
@@ -320,7 +327,7 @@ export default function OrganisationDashboard() {
       return;
     }
     const slots = Number(form.slots);
-    if (!form.location.trim() || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
+    if ((!editingId && !form.location.trim()) || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
       setFeedbackMessage({ type: "error", text: "Enter a valid location, upcoming date, and positive whole number of openings." });
       setStep(2);
       return;
@@ -335,11 +342,8 @@ export default function OrganisationDashboard() {
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
-      type: "Volunteering",
       category: form.category,
-      locationType: "On-site",
       city: form.location.trim(),
-      duration: "Flexible",
       openings: slots,
       deadline: form.date,
     };
@@ -352,7 +356,7 @@ export default function OrganisationDashboard() {
         );
         setFeedbackMessage({ type: "success", text: "Opportunity updated successfully." });
       } else {
-        const created = await api.createOpportunity(payload);
+        const created = await api.createOpportunity({ ...payload, type: "Volunteering", locationType: "On-site", duration: "Flexible" });
         setOpportunities((previous) => [toDashboardOpportunity(created), ...previous]);
         setFeedbackMessage({ 
           type: "success", 
@@ -367,6 +371,60 @@ export default function OrganisationDashboard() {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function duplicateDrive(driveId: string) {
+    setOperationsBusy(true);
+    try {
+      const created = toDashboardOpportunity(await api.request<OpportunityItem>(`/opportunities/${driveId}/duplicate`, { method: "POST" }));
+      setOpportunities((previous) => [created, ...previous]);
+      startEdit(created);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not copy the drive." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function loadVolunteerPool(driveId: string, page = 1) {
+    setOperationsBusy(true);
+    try {
+      const result = await api.request<{ volunteers: { id: string; name: string }[]; hasMore: boolean }>(`/opportunities/${driveId}/past-volunteers?page=${page}`);
+      setPool({ driveId, page, ...result });
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not load past volunteers." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function inviteVolunteer(driveId: string, volunteerId: string) {
+    setOperationsBusy(true);
+    try {
+      await api.request(`/opportunities/${driveId}/invite/${volunteerId}`, { method: "POST" });
+      setFeedbackMessage({ type: "success", text: "Volunteer invited." });
+      await loadVolunteerPool(driveId);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not send the invitation." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function downloadImpact() {
+    setOperationsBusy(true);
+    try {
+      const url = URL.createObjectURL(await api.downloadImpactReport());
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = "volunteering-impact-report.pdf";
+      download.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not download the impact report." });
+    } finally {
+      setOperationsBusy(false);
     }
   }
 
@@ -484,6 +542,9 @@ export default function OrganisationDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button type="button" disabled={operationsBusy} onClick={downloadImpact} className="rounded-xl border border-white/60 px-4 py-3 text-sm font-semibold hover:bg-sky-900 disabled:opacity-50">
+              Download impact report
+            </button>
             <button
               type="button"
               onClick={startCreate}
@@ -683,7 +744,15 @@ export default function OrganisationDashboard() {
                       {isApplicantsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" disabled={operationsBusy} onClick={() => duplicateDrive(opportunity.id)} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        Copy as draft
+                      </button>
+                      {opportunity.status === "live" && (
+                        <button type="button" disabled={operationsBusy} aria-expanded={pool?.driveId === opportunity.id} onClick={() => pool?.driveId === opportunity.id ? setPool(null) : loadVolunteerPool(opportunity.id)} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                          Past volunteers
+                        </button>
+                      )}
                       {opportunity.status === "draft" && (
                         <button
                           type="button"
@@ -744,6 +813,25 @@ export default function OrganisationDashboard() {
                 </div>
 
                 {/* Expanded Applicant Dossier Drawer */}
+                {pool?.driveId === opportunity.id && (
+                  <section className="space-y-2 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm">
+                    <h3 className="font-semibold">Invite past volunteers</h3>
+                    {pool.volunteers.length === 0 && <p>No eligible volunteers to invite.</p>}
+                    {pool.volunteers.map((volunteer) => (
+                      <div key={volunteer.id} className="flex items-center justify-between gap-3">
+                        <span>{volunteer.name}</span>
+                        <button type="button" disabled={operationsBusy} onClick={() => inviteVolunteer(opportunity.id, volunteer.id)} className="rounded-md bg-white px-3 py-1 font-medium text-sky-800 disabled:opacity-50">Invite</button>
+                      </div>
+                    ))}
+                    {(pool.page > 1 || pool.hasMore) && (
+                      <div className="flex gap-4">
+                        <button type="button" disabled={operationsBusy || pool.page === 1} onClick={() => loadVolunteerPool(opportunity.id, pool.page - 1)} className="underline disabled:opacity-50">Previous</button>
+                        <button type="button" disabled={operationsBusy || !pool.hasMore} onClick={() => loadVolunteerPool(opportunity.id, pool.page + 1)} className="underline disabled:opacity-50">Next</button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 {isApplicantsOpen && (
                   <div className="border-t border-slate-200 bg-slate-50/70 p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between">

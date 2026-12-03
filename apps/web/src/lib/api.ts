@@ -321,7 +321,7 @@ class ApiClient {
           const errData = await retry.json().catch(() => ({}));
           throw new Error(errData.message || `Request failed: ${retry.statusText}`);
         }
-        return retry.json();
+        return retry.status === 204 ? {} as T : retry.json();
       }
     }
 
@@ -566,25 +566,33 @@ class ApiClient {
     return this.request("/mentors/me", { method: "PATCH", body: JSON.stringify(data) });
   }
 
-  public async downloadCertificatePdf(applicationId: string): Promise<Blob> {
+  public downloadCertificatePdf(applicationId: string): Promise<Blob> {
+    return this.downloadPdf(`/certificates/${applicationId}/pdf`);
+  }
+
+  public downloadImpactReport(): Promise<Blob> {
+    return this.downloadPdf("/opportunities/impact-report");
+  }
+
+  private async downloadPdf(path: string): Promise<Blob> {
     if (!API_BASE_URL) throw new Error("The API URL is not configured.");
     let tokens = this.getTokens();
-    if (!tokens?.accessToken) throw new Error("Sign in as a volunteer to download certificates.");
-    let response = await fetch(`${API_BASE_URL}/certificates/${applicationId}/pdf`, {
+    if (!tokens?.accessToken) throw new Error("Log in to download this file.");
+    let response = await fetch(`${API_BASE_URL}${path}`, {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     });
     if (response.status === 401 && tokens.refreshToken) {
       const refreshed = await this.refreshToken(tokens.refreshToken);
       if (refreshed) {
         tokens = { ...tokens, ...refreshed };
-        response = await fetch(`${API_BASE_URL}/certificates/${applicationId}/pdf`, {
+        response = await fetch(`${API_BASE_URL}${path}`, {
           headers: { Authorization: `Bearer ${tokens.accessToken}` },
         });
       }
     }
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || `Certificate download failed (${response.status}).`);
+      throw new Error(error.message || `Download failed (${response.status}).`);
     }
     return response.blob();
   }

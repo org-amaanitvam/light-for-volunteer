@@ -18,6 +18,10 @@ import { NotificationType } from '../enums/notification-type.enum';
  */
 @Entity('notifications')
 @Index(['user_id', 'is_read'])
+@Index('notifications_unique_drive_invitation', ['user_id', 'reference_id'], {
+  unique: true,
+  where: "reference_type = 'drive_invitation'",
+})
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
