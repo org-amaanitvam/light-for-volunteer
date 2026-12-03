@@ -8,6 +8,10 @@ import {
   SearchCheck,
   BadgeCheck,
   Mail,
+  AlertCircle,
+  RefreshCw,
+  Wallet,
+  Lock,
   ArrowRight,
 } from "lucide-react";
 
@@ -15,53 +19,82 @@ const steps = [
   {
     icon: Building2,
     number: "01",
-    title: "Organisation Registration",
+    title: "Application Submission",
     description:
-      "Organisations register on Light For Volunteer by providing their organisation name, contact details, location, registration type and other relevant information.",
+      "Organisations submit their application with their legal identity, registration details, authorised representative information and supporting documents.",
   },
   {
     icon: FileCheck,
     number: "02",
-    title: "Document Submission",
+    title: "Document Review",
     description:
-      "Organisations provide supporting registration information and upload a PDF verification document through their organisation profile. The supported upload limit is 10 MB.",
+      "The Platform reviews the submitted information and documents. Additional information or clarification may be requested where necessary.",
   },
   {
     icon: SearchCheck,
     number: "03",
-    title: "Administrative Review",
+    title: "Verification Checks",
     description:
-      "Authorised platform administrators review the submitted organisation information and available verification document before making a decision.",
+      "Where available, the Platform may check relevant official records and issuing authorities. Additional checks may be conducted when required.",
   },
   {
     icon: ClipboardCheck,
     number: "04",
-    title: "Verification Decision",
+    title: "Decision and Communication",
     description:
-      "After review, the organisation's verification status may be marked as Verified or Rejected. A submission that has not yet been reviewed remains Pending.",
+      "The organisation is informed of the verification decision. If approved, the applicable verification status is communicated or displayed on the Platform.",
   },
   {
-    icon: BadgeCheck,
+    icon: RefreshCw,
     number: "05",
-    title: "Profile Update and Resubmission",
+    title: "Ongoing Review",
     description:
-      "Organisations can view their verification status through their profile. If a submission is rejected, the organisation can update its information or document and use the available resubmission process.",
+      "Organisations should notify the Platform of significant changes. Verification may be reviewed periodically or whenever concerns arise.",
   },
 ];
 
+const eligibleOrganisations = [
+  "Registered public charitable trusts",
+  "Registered societies",
+  "Section 8 companies",
+  "Other legally recognised non-profit organisations",
+  "Eligible social-impact organisations, subject to applicable requirements",
+];
+
 const documents = [
-  "Organisation Registration Certificate",
-  "Trust Deed or Society Registration Certificate, where applicable",
-  "PAN Card",
-  "12A or 80G registration documents, where applicable",
+  "Registration or incorporation certificate",
+  "Registered organisation name, number and office details",
+  "PAN details",
   "NGO Darpan ID, where applicable",
-  "Certificate of Incorporation for registered companies",
+  "12A or 80G documents, where claimed",
+  "FCRA registration or prior permission, where applicable",
+  "Official website or social media information",
+  "Proof of authorised representative",
+  "Recent activity or project evidence",
+  "Other documents reasonably necessary for verification",
+];
+
+const verificationLevels = [
+  {
+    title: "Basic Identity Verified",
+    description:
+      "A verification level identifying the scope of basic identity checks carried out by the Platform.",
+  },
+  {
+    title: "Documents Verified",
+    description:
+      "A verification level identifying the scope of document checks carried out by the Platform.",
+  },
+  {
+    title: "Enhanced Verification",
+    description:
+      "A verification level identifying the scope of additional checks carried out by the Platform.",
+  },
 ];
 
 export default function HowWeVerifyPage() {
   return (
     <div className="min-h-screen bg-[#f4f9ff] text-[#244765]">
-      {/* Hero */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#e0f2fe] via-white to-[#eff6ff] py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="mx-auto mb-6 w-16 h-16 rounded-2xl bg-[#0369a1] text-white flex items-center justify-center shadow-lg">
@@ -73,41 +106,67 @@ export default function HowWeVerifyPage() {
           </p>
 
           <h1 className="text-4xl sm:text-5xl font-extrabold text-[#0f2a43]">
-            How We Verify NGOs
+            NGO Verification Guidelines
           </h1>
 
           <p className="mt-5 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed text-[#52718e]">
-            We review organisation registration information and supporting
-            documents to help build a more transparent and trustworthy
-            volunteering community.
+            Understand how we review organisation information and documents
+            to support a more transparent and trustworthy volunteering
+            community.
+          </p>
+
+          <p className="mt-4 text-sm text-[#66829b]">
+            Effective Date: 26 November 2026 | Last Updated: 26 November 2026
           </p>
         </div>
       </section>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        {/* Introduction */}
         <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
           <h2 className="text-2xl font-bold text-[#0f2a43] mb-4">
-            Why Organisation Verification Matters
+            1. Purpose of Verification
           </h2>
 
           <p className="text-sm sm:text-base leading-7 text-[#52718e]">
-            Light For Volunteer is an initiative of Amaanitvam Foundation.
-            Organisation verification is part of our effort to help volunteers
-            discover organisations with reviewed registration information.
-            Our review process helps administrators assess submitted
-            information before an organisation receives verified status.
+            Light for Volunteer is an initiative of Amaanitvam Foundation
+            India. Our verification process aims to create a more trusted
+            environment, promote transparency and help reduce impersonation,
+            misleading opportunities and fraudulent activity.
           </p>
         </section>
 
-        {/* Verification Steps */}
+        <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
+          <div className="flex items-center gap-3 mb-5">
+            <Building2 className="w-6 h-6 text-[#0369a1]" />
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
+              2. Eligible Organisations
+            </h2>
+          </div>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e] mb-5">
+            Organisations that may be eligible for verification include:
+          </p>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {eligibleOrganisations.map((organisation) => (
+              <li
+                key={organisation}
+                className="flex items-start gap-3 bg-[#f4f9ff] rounded-xl p-4 text-sm text-[#335577]"
+              >
+                <ShieldCheck className="w-5 h-5 text-[#0284c7] shrink-0" />
+                <span>{organisation}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <section className="mb-12">
           <div className="text-center mb-8">
             <p className="text-sm font-bold uppercase tracking-wider text-[#0369a1]">
               Our Process
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0f2a43] mt-2">
-              Steps in Organisation Verification
+              3. Steps in Organisation Verification
             </h2>
           </div>
 
@@ -149,21 +208,17 @@ export default function HowWeVerifyPage() {
           </div>
         </section>
 
-        {/* Supporting Documents */}
         <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
           <div className="flex items-center gap-3 mb-5">
-            <div className="w-11 h-11 rounded-xl bg-[#e0f2fe] text-[#0369a1] flex items-center justify-center">
-              <FileCheck className="w-6 h-6" />
-            </div>
-
+            <FileCheck className="w-6 h-6 text-[#0369a1]" />
             <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
-              Supporting Documents
+              4. Documents Required
             </h2>
           </div>
 
           <p className="text-sm sm:text-base leading-7 text-[#52718e] mb-5">
-            Depending on the organisation&apos;s legal structure and registration
-            type, relevant documents may include:
+            Depending on the organisation&apos;s legal structure and
+            verification requirements, documents may include:
           </p>
 
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -178,90 +233,179 @@ export default function HowWeVerifyPage() {
             ))}
           </ul>
 
-          <p className="text-xs leading-6 text-[#66829b] mt-5">
-            Document requirements depend on the organisation type. The
-            organisation profile currently supports one PDF verification
-            document per submission, up to 10 MB.
+          <p className="text-sm leading-6 text-[#66829b] mt-5">
+            Organisations must ensure that submitted documents are genuine,
+            valid and accurate.
           </p>
         </section>
 
-        {/* Status Information */}
         <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
-          <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43] mb-5">
-            Understanding Verification Status
-          </h2>
+          <div className="flex items-center gap-3 mb-5">
+            <BadgeCheck className="w-6 h-6 text-[#0369a1]" />
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
+              5. Verification Levels
+            </h2>
+          </div>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e] mb-5">
+            The Platform may provide the following verification levels:
+          </p>
 
           <div className="space-y-4">
-            <div className="flex gap-4 items-start">
-              <span className="w-3 h-3 rounded-full bg-amber-400 mt-2 shrink-0" />
-              <div>
-                <h3 className="font-bold text-[#0f2a43]">Pending</h3>
-                <p className="text-sm leading-6 text-[#52718e]">
-                  The organisation&apos;s submission is awaiting administrative
-                  review.
-                </p>
+            {verificationLevels.map((level) => (
+              <div
+                key={level.title}
+                className="flex gap-4 items-start bg-[#f4f9ff] rounded-xl p-4"
+              >
+                <BadgeCheck className="w-6 h-6 text-[#0284c7] shrink-0" />
+                <div>
+                  <h3 className="font-bold text-[#0f2a43]">
+                    {level.title}
+                  </h3>
+                  <p className="text-sm leading-6 text-[#52718e] mt-1">
+                    {level.description}
+                  </p>
+                </div>
               </div>
-            </div>
-
-            <div className="flex gap-4 items-start">
-              <span className="w-3 h-3 rounded-full bg-green-500 mt-2 shrink-0" />
-              <div>
-                <h3 className="font-bold text-[#0f2a43]">Verified</h3>
-                <p className="text-sm leading-6 text-[#52718e]">
-                  The organisation&apos;s submitted information has been reviewed
-                  and its verification status has been approved.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-4 items-start">
-              <span className="w-3 h-3 rounded-full bg-red-500 mt-2 shrink-0" />
-              <div>
-                <h3 className="font-bold text-[#0f2a43]">Rejected</h3>
-                <p className="text-sm leading-6 text-[#52718e]">
-                  The submission was not approved. The organisation can use
-                  the available profile resubmission process.
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
+
+          <p className="text-sm leading-6 text-[#66829b] mt-5">
+            The scope of checks covered by each verification level should be
+            clearly displayed on the Platform.
+          </p>
         </section>
 
-        {/* Important Note */}
+        <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
+          <div className="flex items-center gap-3 mb-4">
+            <Wallet className="w-6 h-6 text-[#0369a1]" />
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
+              6. Verification Fees
+            </h2>
+          </div>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e]">
+            Any verification fee must be disclosed clearly before an
+            organisation submits an application or makes a payment. A fee
+            must not be described as a government fee unless it is genuinely
+            payable to the relevant government authority.
+          </p>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e] mt-3">
+            If verification is free, the Platform should clearly state that
+            no verification fee is charged.
+          </p>
+        </section>
+
+        <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
+          <div className="flex items-center gap-3 mb-5">
+            <AlertCircle className="w-6 h-6 text-[#0369a1]" />
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
+              7. Rejection, Suspension and Renewal
+            </h2>
+          </div>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e] mb-4">
+            An application or verification status may be rejected,
+            suspended or reviewed in circumstances including:
+          </p>
+
+          <ul className="space-y-3">
+            {[
+              "Incomplete or inconsistent information or documents.",
+              "Suspected alteration, fraud or misrepresentation.",
+              "Inability to verify submitted information.",
+              "Prohibited or unsafe activities.",
+              "Violations of Platform policies.",
+            ].map((reason) => (
+              <li
+                key={reason}
+                className="flex gap-3 text-sm sm:text-base leading-7 text-[#52718e]"
+              >
+                <span className="text-[#0284c7] mt-1">•</span>
+                <span>{reason}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e] mt-5">
+            Organisations should notify the Platform of significant changes
+            to their details or registration status. Verification may be
+            subject to periodic review or additional checks when concerns
+            arise.
+          </p>
+        </section>
+
+        <section className="bg-white border border-[#dbeafe] rounded-2xl p-6 sm:p-8 shadow-sm mb-8">
+          <div className="flex items-center gap-3 mb-4">
+            <Lock className="w-6 h-6 text-[#0369a1]" />
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0f2a43]">
+              8. Document Privacy and Confidentiality
+            </h2>
+          </div>
+
+          <p className="text-sm sm:text-base leading-7 text-[#52718e]">
+            Documents submitted for verification are handled in accordance
+            with the Platform&apos;s Privacy Policy and applicable law.
+            Confidential documents will not be publicly displayed without
+            a lawful basis and appropriate authorisation.
+          </p>
+        </section>
+
         <section className="bg-[#e0f2fe] border border-[#bae6fd] rounded-2xl p-6 sm:p-8">
           <h2 className="text-lg font-bold text-[#0f2a43] mb-3">
-            An Important Note
+            9. Important Verification Disclaimer
           </h2>
 
           <p className="text-sm sm:text-base leading-7 text-[#52718e]">
-            Verification on Light For Volunteer indicates that submitted
-            organisation information has undergone the platform&apos;s
-            administrative review. It should not be understood as a guarantee
-            of an organisation&apos;s activities, financial position, future
-            conduct or the outcome of any volunteering opportunity. Volunteers
-            should exercise their own judgement before participating.
+            Verification is based on a limited review of information and
+            documents. It is not government endorsement, a financial
+            soundness assessment, a full independent audit, legal
+            certification or a guarantee of an organisation&apos;s future
+            conduct or safety. Volunteers should exercise their own
+            judgement before participating in any opportunity.
           </p>
         </section>
 
-        {/* Contact */}
         <section className="mt-8 text-center">
           <Mail className="w-7 h-7 text-[#0369a1] mx-auto mb-3" />
 
           <h2 className="text-xl font-bold text-[#0f2a43]">
-            Have Questions?
+            10. Reporting Concerns
           </h2>
 
           <p className="text-sm text-[#52718e] mt-2">
-            Contact our support team for assistance with organisation
-            verification.
+            If you have concerns about an organisation, its documents or
+            a verification status, contact our team:
           </p>
 
-          <a
-            href="mailto:support@amaanitvam.org"
-            className="inline-block mt-3 font-semibold text-[#0369a1] hover:underline"
-          >
-            support@amaanitvam.org
-          </a>
+          <div className="mt-3 space-y-2">
+            <p>
+              <a
+                href="mailto:contactus@amaanitvam.org"
+                className="font-semibold text-[#0369a1] hover:underline"
+              >
+                contactus@amaanitvam.org
+              </a>
+            </p>
+            <p>
+              <a
+                href="mailto:admin@lightforvolunteer.org"
+                className="font-semibold text-[#0369a1] hover:underline"
+              >
+                admin@lightforvolunteer.org
+              </a>
+            </p>
+            <p className="text-sm text-[#52718e]">
+              Phone: +91 9899923266
+            </p>
+          </div>
+
+          <p className="text-sm leading-6 text-[#52718e] mt-5">
+            The Platform may investigate reports, request additional
+            information, suspend listings or remove verification where
+            appropriate.
+          </p>
         </section>
 
         <div className="mt-10 text-center">
