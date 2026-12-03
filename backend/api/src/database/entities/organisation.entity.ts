@@ -17,6 +17,9 @@ export class Organisation {
   @Column({ nullable: true })
   website: string;
 
+  @Column({ name: 'logo_url', type: 'varchar', nullable: true })
+  logo_url: string | null;
+
   @Column({ nullable: true })
   registration_type: string;
 

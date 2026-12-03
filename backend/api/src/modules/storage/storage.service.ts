@@ -1,12 +1,4 @@
 import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
-import { extname } from 'path';
-import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -14,14 +6,22 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
+import { extname } from 'path';
 
-import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import {
   DeleteObjectDto,
   PresignDownloadDto,
   PresignUploadDto,
   StoragePurpose,
 } from '../../dtos/storage/storage.dto';
+import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 
 @Injectable()
 export class StorageService {
@@ -129,6 +129,11 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
         'image/webp',
         'application/pdf',
       ],
+      [StoragePurpose.ORGANISATION_LOGO]: [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+      ],
     };
 
     const allowed = allowedTypes[dto.purpose];
@@ -153,6 +158,12 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
       [StoragePurpose.RESUME]: ['.pdf'],
       [StoragePurpose.VERIFICATION]: ['.pdf'],
       [StoragePurpose.PORTFOLIO]: ['.jpg', '.jpeg', '.png', '.webp', '.pdf'],
+      [StoragePurpose.ORGANISATION_LOGO]: [
+            '.jpg',
+            '.jpeg',
+            '.png',
+            '.webp',
+          ],
     };
 
     if (!allowedExtensions[dto.purpose].includes(extension)) {
@@ -172,6 +183,8 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
 
       case StoragePurpose.PORTFOLIO:
         return 10 * 1024 * 1024;
+      case StoragePurpose.ORGANISATION_LOGO:
+        return 2 * 1024 * 1024;
     }
   }
 
@@ -211,6 +224,9 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
 
       case StoragePurpose.PORTFOLIO:
         return `portfolio/${user.sub}/${id}${extension}`;
+      
+      case StoragePurpose.ORGANISATION_LOGO:
+        return `organisation-logos/${user.sub}/${id}${extension}`;
     }
   }
 
@@ -250,6 +266,14 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
         'Only organisations can upload verification documents',
       );
     }
+    if (
+      purpose === StoragePurpose.ORGANISATION_LOGO &&
+      user.role !== 'organisation'
+    ) {
+      throw new ForbiddenException(
+        'Only organisations can upload organisation logos',
+      );
+    }
   }
 
   private assertKeyAccess(
@@ -264,17 +288,23 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
 
   // Organisations can access only their own verification documents.
   if (user.role === 'organisation') {
-    const ownVerificationPrefix =
-      `verification-documents/${user.sub}/`;
+      const allowedPrefixes = [
+        `verification-documents/${user.sub}/`,
+        `organisation-logos/${user.sub}/`,
+      ];
 
-    if (key.startsWith(ownVerificationPrefix)) {
-      return;
+      const hasAccess = allowedPrefixes.some((prefix) =>
+        key.startsWith(prefix),
+      );
+
+      if (hasAccess) {
+        return;
+      }
+
+      throw new ForbiddenException(
+        `Organisations can ${action} only their own files`,
+      );
     }
-
-    throw new ForbiddenException(
-      `Organisations can ${action} only their own verification documents`,
-    );
-  }
 
   // Volunteers can access only their own resumes and portfolios.
   if (user.role === 'volunteer') {
@@ -320,6 +350,7 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
   const prefix = `resumes/${user.sub}/`;
   const portfolioPrefix = `portfolio/${user.sub}/`;
   const verificationPrefix = `verification-documents/${user.sub}/`;
+  const organisationLogoPrefix = `organisation-logos/${user.sub}/`;
 
   let purpose: StoragePurpose;
 
@@ -329,6 +360,8 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
     purpose = StoragePurpose.PORTFOLIO;
   } else if (key.startsWith(verificationPrefix)) {
     purpose = StoragePurpose.VERIFICATION;
+  } else if (key.startsWith(organisationLogoPrefix)) {
+    purpose = StoragePurpose.ORGANISATION_LOGO;
   } else if (user.role === 'admin' || user.role === 'organisation') {
     // These users may inspect objects belonging to other users.
     // Their purpose must be inferred from the object key.
@@ -338,6 +371,8 @@ secretAccessKey: this.configService.getOrThrow<string>('storage.secretAccessKey'
       purpose = StoragePurpose.PORTFOLIO;
     } else if (key.startsWith('verification-documents/')) {
       purpose = StoragePurpose.VERIFICATION;
+    } else if (key.startsWith('organisation-logos/')) {
+      purpose = StoragePurpose.ORGANISATION_LOGO;
     } else {
       throw new BadRequestException('Invalid storage key');
     }
