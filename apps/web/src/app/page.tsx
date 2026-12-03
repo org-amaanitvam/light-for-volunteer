@@ -23,6 +23,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
+import { useLanguage } from "@/context/language-context";
+import { discoveryPages } from "@/lib/discovery";
 import { api, OpportunityItem } from "@/lib/api";
 
 const CATEGORIES = [
@@ -37,6 +39,17 @@ const CATEGORIES = [
 
 export default function HomePage() {
   const router = useRouter();
+  const { language, t } = useLanguage();
+  const [impact, setImpact] = useState<{ hours: number | null; volunteers: number; drives: number } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.request<{ hours: number | null; volunteers: number; drives: number }>("/opportunities/impact")
+      .then((totals) => { if (active) setImpact(totals); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
@@ -145,15 +158,15 @@ export default function HomePage() {
 
             {/* Centered Headline with Balanced Hierarchy */}
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-[#0c4a6e] leading-[1.15] sm:leading-[1.12] text-balance">
-              Be the Light in Someone&apos;s World.{" "}
+              {t("homeHeadline")}{" "}
               <span className="text-[#0284c7] block sm:inline">
-                Volunteer for Causes That Matter.
+                {t("homeTagline")}
               </span>
             </h1>
 
             {/* Centered Subtitle */}
             <p className="mt-3.5 sm:mt-5 text-sm sm:text-base text-[#335577] leading-relaxed max-w-2xl mx-auto font-normal">
-              Discover verified volunteer opportunities, internships, and skill-based mentorships. Join thousands of passionate individuals collaborating with registered social impact organisations.
+              {t("homeSummary")}
             </p>
 
             {/* Centered Primary CTAs */}
@@ -166,7 +179,7 @@ export default function HomePage() {
                   className: "gap-2 px-7 sm:px-8 justify-center bg-[#0369a1] hover:bg-[#075985] text-white shadow-xs transition-all font-bold w-full sm:w-auto h-11 sm:h-12",
                 })}
               >
-                Start Volunteering <ArrowRight className="w-4 h-4" />
+                {t("startVolunteering")} <ArrowRight className="w-4 h-4" />
               </Link>
 
               <Link
@@ -235,6 +248,31 @@ export default function HomePage() {
         FEATURED OPPORTUNITIES SECTION
         Live API integration, high-density transparent card grid
       */}
+      <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <div>
+          <h2 className="text-xl font-bold text-sky-950">{t("cities")}</h2>
+          <ul className="mt-3 flex flex-wrap gap-3">
+            {discoveryPages.map((page) => (
+              <li key={page.slug}>
+                <Link href={`/volunteer-in/${page.slug}`} className="inline-block rounded-full border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-50">
+                  {language === "or" ? page.odiaTitle : page.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {impact && impact.hours !== null && impact.hours > 0 && (
+          <dl className="grid gap-3 sm:grid-cols-3">
+            {([[t("verifiedHours"), impact.hours], [t("verifiedVolunteers"), impact.volunteers], [t("completedDrives"), impact.drives]] as const).map(([label, total]) => (
+              <div key={label} className="rounded-xl border border-sky-200 bg-white p-4">
+                <dt className="text-sm text-slate-700">{label}</dt>
+                <dd className="mt-1 text-2xl font-bold text-sky-950">{total.toLocaleString(language === "en" ? "en-IN" : language)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+
       <section id="opportunities" className="py-16 sm:py-20 bg-[#f8fafc] border-b border-[#bae6fd]/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal direction="up">

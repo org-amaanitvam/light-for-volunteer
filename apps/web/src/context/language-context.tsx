@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-export type Language = "en" | "hi";
+export type Language = "en" | "hi" | "or";
 
 const translations = {
   en: {
@@ -29,6 +29,15 @@ const translations = {
     signOut: "Sign out",
     signedInAs: "Signed in as:",
     language: "Language",
+    coordinate: "Post drives & coordinate volunteers",
+    cities: "Volunteer by city",
+    homeHeadline: "Be the Light in Someone’s World.",
+    homeTagline: "Volunteer for Causes That Matter.",
+    homeSummary: "Discover verified volunteer opportunities, internships, and skill-based mentorships with registered social impact organisations.",
+    startVolunteering: "Start Volunteering",
+    verifiedHours: "Verified volunteer hours",
+    verifiedVolunteers: "Volunteers with verified hours",
+    completedDrives: "Drives with verified participation",
   },
   hi: {
     home: "होम",
@@ -48,6 +57,43 @@ const translations = {
     signOut: "लॉग आउट",
     signedInAs: "लॉग इन हैं:",
     language: "भाषा",
+    coordinate: "अवसर प्रकाशित करें और स्वयंसेवकों का समन्वय करें",
+    cities: "शहर के अनुसार स्वयंसेवा",
+    homeHeadline: "किसी के जीवन में रोशनी बनें।",
+    homeTagline: "ज़रूरी कार्यों के लिए स्वयंसेवा करें।",
+    homeSummary: "पंजीकृत सामाजिक संस्थाओं के साथ सत्यापित स्वयंसेवा, इंटर्नशिप और कौशल-आधारित मार्गदर्शन के अवसर खोजें।",
+    startVolunteering: "स्वयंसेवा शुरू करें",
+    verifiedHours: "सत्यापित स्वयंसेवा घंटे",
+    verifiedVolunteers: "सत्यापित घंटों वाले स्वयंसेवक",
+    completedDrives: "सत्यापित भागीदारी वाले अभियान",
+  },
+  or: {
+    home: "ମୂଳପୃଷ୍ଠା",
+    opportunities: "ସୁଯୋଗ",
+    mentors: "ମାର୍ଗଦର୍ଶକ",
+    about: "ଆମ ବିଷୟରେ",
+    blog: "ବ୍ଲଗ୍",
+    contact: "ଯୋଗାଯୋଗ",
+    login: "ଲଗ୍ ଇନ୍",
+    joinLight: "ଲାଇଟ୍‌ରେ ଯୋଗ ଦିଅନ୍ତୁ",
+    joinVolunteer: "ସ୍ୱେଚ୍ଛାସେବକ ଭାବେ ଯୋଗ ଦିଅନ୍ତୁ",
+    registerOrganisation: "ସଂସ୍ଥା ପଞ୍ଜୀକରଣ କରନ୍ତୁ",
+    joinMentor: "ମାର୍ଗଦର୍ଶକ ଭାବେ ଯୋଗ ଦିଅନ୍ତୁ",
+    findCauses: "ସେବା ସୁଯୋଗ ଖୋଜନ୍ତୁ ଏବଂ ଯାଞ୍ଚିତ ସେବା ଘଣ୍ଟା ଅର୍ଜନ କରନ୍ତୁ",
+    guideVolunteers: "ସାମୂହିକ ସେବାରେ ସ୍ୱେଚ୍ଛାସେବକଙ୍କୁ ମାର୍ଗଦର୍ଶନ କରନ୍ତୁ",
+    myDashboard: "ମୋ ଡ୍ୟାସବୋର୍ଡ",
+    signOut: "ଲଗ୍ ଆଉଟ୍",
+    signedInAs: "ଲଗ୍ ଇନ୍ କରିଛନ୍ତି:",
+    language: "ଭାଷା",
+    coordinate: "ସେବା ସୁଯୋଗ ପ୍ରକାଶ କରନ୍ତୁ ଏବଂ ସ୍ୱେଚ୍ଛାସେବକଙ୍କ ସହ ସମନ୍ୱୟ କରନ୍ତୁ",
+    cities: "ସହର ଅନୁସାରେ ସ୍ୱେଚ୍ଛାସେବା",
+    homeHeadline: "କାହାରି ଜୀବନରେ ଆଲୋକ ଆଣନ୍ତୁ।",
+    homeTagline: "ଗୁରୁତ୍ୱପୂର୍ଣ୍ଣ କାର୍ଯ୍ୟ ପାଇଁ ସ୍ୱେଚ୍ଛାସେବା କରନ୍ତୁ।",
+    homeSummary: "ପଞ୍ଜୀକୃତ ସାମାଜିକ ସଂସ୍ଥା ସହିତ ଯାଞ୍ଚିତ ସ୍ୱେଚ୍ଛାସେବା, ପ୍ରଶିକ୍ଷଣ ଓ ଦକ୍ଷତାଭିତ୍ତିକ ମାର୍ଗଦର୍ଶନ ସୁଯୋଗ ଖୋଜନ୍ତୁ।",
+    startVolunteering: "ସ୍ୱେଚ୍ଛାସେବା ଆରମ୍ଭ କରନ୍ତୁ",
+    verifiedHours: "ଯାଞ୍ଚିତ ସ୍ୱେଚ୍ଛାସେବା ଘଣ୍ଟା",
+    verifiedVolunteers: "ଯାଞ୍ଚିତ ସେବା ଘଣ୍ଟା ଥିବା ସ୍ୱେଚ୍ଛାସେବକ",
+    completedDrives: "ଯାଞ୍ଚିତ ଅଂଶଗ୍ରହଣ ଥିବା ଅଭିଯାନ",
   },
 };
 
@@ -74,7 +120,7 @@ function getLanguageSnapshot(): Language {
 
   const savedLanguage = localStorage.getItem(STORAGE_KEY);
 
-  return savedLanguage === "hi" ? "hi" : "en";
+  return savedLanguage === "hi" || savedLanguage === "or" ? savedLanguage : "en";
 }
 
 function getServerLanguageSnapshot(): Language {

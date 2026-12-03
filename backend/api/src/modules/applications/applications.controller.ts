@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import { IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -9,6 +10,27 @@ import { UpdateApplicationStatusDto } from '../../dtos/application/update-applic
 import { BulkUpdateApplicationStatusDto } from '../../dtos/application/bulk-change-application-status.dto';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 
+class AttendanceCodeDto {
+  @IsInt()
+  @Min(1)
+  @Max(24)
+  hours: number;
+}
+
+class CheckInDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2048)
+  token: string;
+}
+
+class SubmitWorkDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(5000)
+  submission: string;
+}
+
 @ApiTags('applications')
 @Controller('applications')
 export class ApplicationsController {
@@ -18,6 +40,35 @@ export class ApplicationsController {
   @Get('ping')
   ping() {
     return { module: 'applications', status: 'ok', owner: 'Samman' };
+  }
+
+  @ApiBearerAuth()
+  @Roles('organisation', 'admin')
+  @Post('opportunity/:opportunityId/attendance-code')
+  createAttendanceCode(
+    @Param('opportunityId', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtAccessPayload,
+    @Body() body: AttendanceCodeDto,
+  ) {
+    return this.service.createAttendanceCode(id, user.sub, user.role, body.hours);
+  }
+
+  @ApiBearerAuth()
+  @Roles('volunteer')
+  @Post('check-in')
+  checkIn(@CurrentUser('sub') volunteerId: string, @Body() body: CheckInDto) {
+    return this.service.checkIn(body.token, volunteerId);
+  }
+
+  @ApiBearerAuth()
+  @Roles('volunteer')
+  @Post(':id/work')
+  submitWork(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('sub') volunteerId: string,
+    @Body() body: SubmitWorkDto,
+  ) {
+    return this.service.submitWork(id, volunteerId, body.submission);
   }
 
   @ApiBearerAuth()

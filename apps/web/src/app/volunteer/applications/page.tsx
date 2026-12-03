@@ -24,6 +24,8 @@ export default function ApplicationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [workNotice, setWorkNotice] = useState("");
+  const [submitting, setSubmitting] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
@@ -52,12 +54,31 @@ export default function ApplicationsPage() {
           appliedAt: item.applied_at,
           updatedAt: item.applied_at,
           pitchText: item.pitch_text,
+          microTask: item.micro_task,
+          workSubmission: item.work_submission,
+          verifiedHours: item.verification_method ? item.completed_hours : undefined,
         }))
       );
     } catch {
       setError("Failed to load applications. Please check your network connection and retry.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitWork(event: React.FormEvent<HTMLFormElement>, applicationId: string) {
+    event.preventDefault();
+    setSubmitting(applicationId);
+    setWorkNotice("");
+    const submission = String(new FormData(event.currentTarget).get("submission") ?? "").trim();
+    try {
+      await api.request(`/applications/${applicationId}/work`, { method: "POST", body: JSON.stringify({ submission }) });
+      setApplications((previous) => previous.map((item) => item.id === applicationId ? { ...item, workSubmission: submission } : item));
+      setWorkNotice("Work submitted for organiser review.");
+    } catch (error) {
+      setWorkNotice(error instanceof Error ? error.message : "Could not submit your work.");
+    } finally {
+      setSubmitting(null);
     }
   }
 
@@ -324,8 +345,25 @@ export default function ApplicationsPage() {
       {/* Applications Cards List */}
       {!loading && !error && filteredApplications.length > 0 && (
         <div className="space-y-4" role="region" aria-label="Applications list">
+          {workNotice && <p role="status" className="text-sm text-slate-700">{workNotice}</p>}
           {filteredApplications.map((app) => (
-            <ApplicationCard key={app.id} application={app} />
+            <div key={app.id} className="space-y-2">
+              <ApplicationCard application={app} />
+              {app.microTask && app.status === "selected" && (
+                app.workSubmission ? <p className="px-3 text-sm text-slate-700">Work submitted. Waiting for organiser review.</p> : (
+                  <form onSubmit={(event) => submitWork(event, app.id)} className="space-y-2 rounded-xl border border-sky-200 bg-white p-4">
+                    <label className="grid gap-1 text-sm font-semibold">
+                      Work submission for {app.opportunityTitle}
+                      <textarea name="submission" required maxLength={5000} rows={3} placeholder="Paste your work, a shared link, or a short description of what you completed." className="rounded border border-slate-300 p-2 font-normal" />
+                    </label>
+                    <Button size="sm" disabled={Boolean(submitting)}>{submitting === app.id ? "Submitting…" : "Submit work"}</Button>
+                  </form>
+                )
+              )}
+              {app.status === "completed" && app.verifiedHours !== undefined && (
+                <p className="px-3 text-sm text-slate-700">{app.verifiedHours} verified hour(s). <Link href="/volunteer/certificates" className="font-semibold text-sky-800 underline">View certificate</Link></p>
+              )}
+            </div>
           ))}
         </div>
       )}

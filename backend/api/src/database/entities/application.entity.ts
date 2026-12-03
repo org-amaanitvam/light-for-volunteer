@@ -32,4 +32,10 @@ export class Application {
 
   @Column({ type: 'int', default: 0 })
   completed_hours: number;
+
+  @Column({ type: 'text', nullable: true })
+  work_submission: string | null;
+
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  verification_method: 'qr_check_in' | 'micro_task_review' | null;
 }

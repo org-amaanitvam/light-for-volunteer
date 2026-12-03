@@ -33,8 +33,13 @@ import {
   ArrowRight
 } from "lucide-react";
 
+import { AttendanceCode } from "@/components/volunteer/attendance-code";
+
 type Opportunity = {
   id: string;
+  city: string;
+  mode: string;
+  microTask: boolean;
   title: string;
   category: string;
   location: string;
@@ -57,6 +62,8 @@ const CATEGORIES = [
 
 const EMPTY_FORM = {
   title: "",
+  mode: "On-site",
+  microTask: false,
   category: "Community Outreach",
   location: "",
   date: "",
@@ -67,6 +74,9 @@ const EMPTY_FORM = {
 function toDashboardOpportunity(item: OpportunityItem): Opportunity {
   return {
     id: item.id,
+    city: item.city ?? "",
+    mode: item.locationType || item.location_type || "On-site",
+    microTask: Boolean(item.microTask),
     title: item.title,
     category: item.category,
     location: item.city || item.locationType || item.location_type || "On-site",
@@ -94,6 +104,12 @@ export default function OrganisationDashboard() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pool, setPool] = useState<{
+    driveId: string; page: number; volunteers: { id: string; name: string }[]; hasMore: boolean;
+  } | null>(null);
+  const [attendanceDrive, setAttendanceDrive] = useState<string | null>(null);
+  const [operationsBusy, setOperationsBusy] = useState(false);
+
 
   // Drive form state
   const [showForm, setShowForm] = useState(false);
@@ -196,7 +212,8 @@ export default function OrganisationDashboard() {
   }
 
   async function handleStatusChange(applicationId: string, status: ApplicationItem["status"], opportunityId: string) {
-    if (status === "completed") {
+    const microTask = opportunities.find((drive) => drive.id === opportunityId)?.microTask;
+    if (status === "completed" && !microTask) {
       const targetApp = applicants[opportunityId]?.find(a => a.id === applicationId);
       setHoursModalApp({
         id: applicationId,
@@ -301,8 +318,10 @@ export default function OrganisationDashboard() {
   function startEdit(opportunity: Opportunity) {
     setForm({
       title: opportunity.title,
+      mode: opportunity.mode,
+      microTask: opportunity.microTask,
       category: opportunity.category,
-      location: opportunity.location,
+      location: opportunity.city,
       date: opportunity.date,
       slots: String(opportunity.slots),
       description: opportunity.description,
@@ -320,7 +339,7 @@ export default function OrganisationDashboard() {
       return;
     }
     const slots = Number(form.slots);
-    if (!form.location.trim() || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
+    if ((form.mode !== "Remote" && !form.location.trim()) || !form.date || form.date < getTodayISO() || !Number.isInteger(slots) || slots < 1) {
       setFeedbackMessage({ type: "error", text: "Enter a valid location, upcoming date, and positive whole number of openings." });
       setStep(2);
       return;
@@ -335,11 +354,9 @@ export default function OrganisationDashboard() {
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
-      type: "Volunteering",
       category: form.category,
-      locationType: "On-site",
-      city: form.location.trim(),
-      duration: "Flexible",
+      city: form.mode === "Remote" ? "" : form.location.trim(),
+      locationType: form.mode,
       openings: slots,
       deadline: form.date,
     };
@@ -352,7 +369,7 @@ export default function OrganisationDashboard() {
         );
         setFeedbackMessage({ type: "success", text: "Opportunity updated successfully." });
       } else {
-        const created = await api.createOpportunity(payload);
+        const created = await api.createOpportunity({ ...payload, type: "Volunteering", microTask: form.microTask, duration: form.microTask ? "1 hour" : "Flexible" });
         setOpportunities((previous) => [toDashboardOpportunity(created), ...previous]);
         setFeedbackMessage({ 
           type: "success", 
@@ -367,6 +384,60 @@ export default function OrganisationDashboard() {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function duplicateDrive(driveId: string) {
+    setOperationsBusy(true);
+    try {
+      const created = toDashboardOpportunity(await api.request<OpportunityItem>(`/opportunities/${driveId}/duplicate`, { method: "POST" }));
+      setOpportunities((previous) => [created, ...previous]);
+      startEdit(created);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not copy the drive." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function loadVolunteerPool(driveId: string, page = 1) {
+    setOperationsBusy(true);
+    try {
+      const result = await api.request<{ volunteers: { id: string; name: string }[]; hasMore: boolean }>(`/opportunities/${driveId}/past-volunteers?page=${page}`);
+      setPool({ driveId, page, ...result });
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not load past volunteers." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function inviteVolunteer(driveId: string, volunteerId: string) {
+    setOperationsBusy(true);
+    try {
+      await api.request(`/opportunities/${driveId}/invite/${volunteerId}`, { method: "POST" });
+      setFeedbackMessage({ type: "success", text: "Volunteer invited." });
+      await loadVolunteerPool(driveId);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not send the invitation." });
+    } finally {
+      setOperationsBusy(false);
+    }
+  }
+
+  async function downloadImpact() {
+    setOperationsBusy(true);
+    try {
+      const url = URL.createObjectURL(await api.downloadImpactReport());
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = "volunteering-impact-report.pdf";
+      download.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setFeedbackMessage({ type: "error", text: error instanceof Error ? error.message : "Could not download the impact report." });
+    } finally {
+      setOperationsBusy(false);
     }
   }
 
@@ -484,6 +555,9 @@ export default function OrganisationDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button type="button" disabled={operationsBusy} onClick={downloadImpact} className="rounded-xl border border-white/60 px-4 py-3 text-sm font-semibold hover:bg-sky-900 disabled:opacity-50">
+              Download impact report
+            </button>
             <button
               type="button"
               onClick={startCreate}
@@ -683,7 +757,20 @@ export default function OrganisationDashboard() {
                       {isApplicantsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" disabled={operationsBusy} onClick={() => duplicateDrive(opportunity.id)} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        Copy as draft
+                      </button>
+                      {opportunity.status === "live" && (
+                        <button type="button" disabled={operationsBusy} aria-expanded={pool?.driveId === opportunity.id} onClick={() => pool?.driveId === opportunity.id ? setPool(null) : loadVolunteerPool(opportunity.id)} className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                          Past volunteers
+                        </button>
+                      )}
+                      {opportunity.status === "live" && !opportunity.microTask && opportunity.mode !== "Remote" && (
+                        <button type="button" aria-expanded={attendanceDrive === opportunity.id} onClick={() => setAttendanceDrive(attendanceDrive === opportunity.id ? null : opportunity.id)} className="rounded-md border border-sky-300 px-2.5 py-1.5 text-xs font-semibold text-sky-800">
+                          Check-in QR
+                        </button>
+                      )}
                       {opportunity.status === "draft" && (
                         <button
                           type="button"
@@ -744,6 +831,28 @@ export default function OrganisationDashboard() {
                 </div>
 
                 {/* Expanded Applicant Dossier Drawer */}
+                {attendanceDrive === opportunity.id && opportunity.status === "live" && !opportunity.microTask && opportunity.mode !== "Remote" && (
+                  <AttendanceCode key={opportunity.id} driveId={opportunity.id} />
+                )}
+                {pool?.driveId === opportunity.id && (
+                  <section className="space-y-2 rounded-xl border border-sky-100 bg-sky-50 p-4 text-sm">
+                    <h3 className="font-semibold">Invite past volunteers</h3>
+                    {pool.volunteers.length === 0 && <p>No eligible volunteers to invite.</p>}
+                    {pool.volunteers.map((volunteer) => (
+                      <div key={volunteer.id} className="flex items-center justify-between gap-3">
+                        <span>{volunteer.name}</span>
+                        <button type="button" disabled={operationsBusy} onClick={() => inviteVolunteer(opportunity.id, volunteer.id)} className="rounded-md bg-white px-3 py-1 font-medium text-sky-800 disabled:opacity-50">Invite</button>
+                      </div>
+                    ))}
+                    {(pool.page > 1 || pool.hasMore) && (
+                      <div className="flex gap-4">
+                        <button type="button" disabled={operationsBusy || pool.page === 1} onClick={() => loadVolunteerPool(opportunity.id, pool.page - 1)} className="underline disabled:opacity-50">Previous</button>
+                        <button type="button" disabled={operationsBusy || !pool.hasMore} onClick={() => loadVolunteerPool(opportunity.id, pool.page + 1)} className="underline disabled:opacity-50">Next</button>
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 {isApplicantsOpen && (
                   <div className="border-t border-slate-200 bg-slate-50/70 p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between">
@@ -776,6 +885,12 @@ export default function OrganisationDashboard() {
                               key={app.id}
                               className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
                             >
+                              {opportunity.microTask && app.work_submission && (
+                                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                                  <p className="font-semibold">Submitted work</p>
+                                  <p className="mt-1 whitespace-pre-wrap break-words">{app.work_submission}</p>
+                                </div>
+                              )}
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                   <div className="flex items-center gap-2">
@@ -857,9 +972,10 @@ export default function OrganisationDashboard() {
                                       <button
                                         type="button"
                                         onClick={() => handleStatusChange(app.id, "completed", opportunity.id)}
-                                        className="rounded-md bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-800"
+                                        disabled={opportunity.microTask && !app.work_submission}
+                                        className="rounded-md bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
                                       >
-                                        Verify Completion
+                                        {opportunity.microTask ? "Approve work · 1 hour" : "Verify Completion"}
                                       </button>
                                       <button
                                         type="button"
@@ -1005,7 +1121,22 @@ export default function OrganisationDashboard() {
 
               {step === 2 && (
                 <div className="space-y-4">
-                  <div>
+                  {!editingId && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={form.microTask} onChange={(event) => {
+                        const microTask = event.target.checked;
+                        setForm((previous) => ({ ...previous, microTask, mode: microTask ? "Remote" : "On-site" }));
+                      }} />
+                      Micro-volunteering task · Remote, one hour
+                    </label>
+                  )}
+                  <label className="grid gap-1 text-sm">
+                    Participation mode
+                    <select value={form.mode} disabled={form.microTask} onChange={(event) => setForm((previous) => ({ ...previous, mode: event.target.value }))} className="rounded-lg border border-slate-300 p-2">
+                      <option>On-site</option><option>Hybrid</option><option>Remote</option>
+                    </select>
+                  </label>
+                  {form.mode !== "Remote" && <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
                       Location / City *
                     </label>
@@ -1017,7 +1148,7 @@ export default function OrganisationDashboard() {
                       className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-sky-600 focus:outline-hidden"
                       required
                     />
-                  </div>
+                  </div>}
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -1099,7 +1230,7 @@ export default function OrganisationDashboard() {
                         setFeedbackMessage({ type: "error", text: "Please enter a title." });
                         return;
                       }
-                      if (step === 2 && (!form.location.trim() || !form.date || Number(form.slots) < 1)) {
+                      if (step === 2 && ((form.mode !== "Remote" && !form.location.trim()) || !form.date || Number(form.slots) < 1)) {
                         setFeedbackMessage({ type: "error", text: "Enter location, upcoming date, and openings." });
                         return;
                       }

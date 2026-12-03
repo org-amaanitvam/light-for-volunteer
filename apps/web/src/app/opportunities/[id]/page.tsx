@@ -392,7 +392,7 @@ function OpportunityDetailsContent() {
                   {opportunity.category}
                 </Badge>
                 <span className="rounded-full bg-[#f4f9ff] border border-[#bae6fd] px-2.5 py-0.5 text-xs font-medium text-[#075985]">
-                  {opportunity.type}
+                  {opportunity.microTask ? "Micro-volunteering · 1 hour" : opportunity.type}
                 </span>
                 {!isLive && (
                   <Badge variant="destructive" className="text-xs capitalize">
