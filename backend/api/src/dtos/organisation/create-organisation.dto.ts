@@ -16,6 +16,14 @@ export class CreateOrganisationDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1024)
+  @Matches(/^organisation-logos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/i, {
+    message: 'Logo must be a valid uploaded organisation logo key',
+  })
+  logoUrl?: string;
+
+  @IsOptional()
+  @IsString()
   registrationType?: string; // Section 8 / Trust / Company / DARPAN etc.
 
   @IsOptional()

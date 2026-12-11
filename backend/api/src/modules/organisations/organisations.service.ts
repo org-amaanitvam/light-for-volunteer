@@ -6,20 +6,23 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type QueryDeepPartialEntity } from 'typeorm';
-import { Organisation } from '../../database/entities/organisation.entity';
 import { OrganisationMember } from '../../database/entities/organisation-member.entity';
+import { Organisation } from '../../database/entities/organisation.entity';
+import { Review } from '../../database/entities/review.entity';
 import { OrganisationMemberRole } from '../../database/enums/organisation-member-role.enum';
 import { OrganisationMemberStatus } from '../../database/enums/organisation-member-status.enum';
-import { Review } from '../../database/entities/review.entity';
 import { VerificationStatus } from '../../database/enums/verification-status.enum';
 import { CreateOrganisationDto } from '../../dtos/organisation/create-organisation.dto';
 import { UpdateOrganisationDto } from '../../dtos/organisation/update-organisation.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../../database/enums/notification-type.enum';
 
 type OrganisationOwnerResponse = {
   id: string;
   orgName: string;
   about: string | null;
   website: string | null;
+  logoUrl: string | null;
   registrationType: string | null;
   registrationId: string | null;
   verificationDocUrl: string | null;
@@ -33,6 +36,7 @@ type OrganisationPublicResponse = {
   orgName: string;
   about: string | null;
   website: string | null;
+  logoUrl: string | null;
   registrationType: string | null;
   verificationStatus: VerificationStatus;
   ratingAvg: number;
@@ -43,6 +47,7 @@ type OrganisationChanges = {
   org_name?: string;
   about?: string | null;
   website?: string | null;
+  logo_url?: string | null;
   registration_type?: string | null;
   registration_id?: string | null;
   verification_doc_url?: string | null;
@@ -62,7 +67,9 @@ export class OrganisationsService {
     private readonly members: Repository<OrganisationMember>,
     @InjectRepository(Review)
     private readonly reviews: Repository<Review>,
-  ) {}
+
+    private readonly notificationsService: NotificationsService,
+  ) { }
 
   async create(
     userId: string,
@@ -74,11 +81,15 @@ export class OrganisationsService {
     const orgName = input.orgName.trim();
     if (!orgName) throw new BadRequestException('orgName must not be empty');
     this.assertVerificationDocumentOwner(userId, input.verificationDocUrl);
+    this.assertOrganisationLogoOwner(userId, input.logoUrl);
 
     const organisation = this.organisations.create();
     organisation.org_name = orgName;
     if (input.about !== undefined) organisation.about = input.about;
     if (input.website !== undefined) organisation.website = input.website;
+    if (input.logoUrl !== undefined) {
+      organisation.logo_url = input.logoUrl;
+    }
     if (input.registrationType !== undefined) {
       organisation.registration_type = input.registrationType;
     }
@@ -190,6 +201,205 @@ export class OrganisationsService {
     return this.toOwnerResponse(updated, userId);
   }
 
+  async getPublicOrganisations(): Promise<OrganisationPublicResponse[]> {
+    const organisations = await this.organisations.find({
+      where: {
+        verification_status: VerificationStatus.VERIFIED,
+      },
+      relations: {
+        members: {
+          user: true,
+        },
+      },
+      order: {
+        org_name: 'ASC',
+      },
+    });
+
+    return Promise.all(
+      organisations.map((organisation) => {
+        const ownerId = organisation.members?.find(
+          (member) =>
+            member.role === OrganisationMemberRole.OWNER &&
+            member.status === OrganisationMemberStatus.APPROVED,
+        )?.user?.id;
+
+        if (!ownerId) {
+          throw new NotFoundException(
+            'Verified organisation has no approved owner',
+          );
+        }
+
+        return this.toPublicResponse(organisation, ownerId);
+      }),
+    );
+  }
+
+
+  async requestMembership(
+    organisationId: string,
+    userId: string,
+  ) {
+    // 1. Check whether the organisation exists and is verified
+    const organisation = await this.organisations.findOne({
+      where: {
+        id: organisationId,
+        verification_status: VerificationStatus.VERIFIED,
+      },
+    });
+
+    if (!organisation) {
+      throw new NotFoundException('Verified organisation not found');
+    }
+
+    // 2. Check whether the user already has a membership
+    const existingMembership = await this.members.findOne({
+      where: {
+        organisation: { id: organisationId },
+        user: { id: userId },
+      },
+    });
+
+    if (existingMembership) {
+      throw new ConflictException('Membership already exists');
+    }
+
+    // 3. Create a pending membership request
+    const membership = this.members.create({
+      organisation,
+      user: { id: userId },
+      role: OrganisationMemberRole.VIEWER,
+      status: OrganisationMemberStatus.PENDING,
+      decidedBy: null,
+      decidedAt: null,
+    });
+
+    const saved = await this.members.save(membership);
+
+    const owner = await this.members.findOne({
+      where: {
+        organisation: { id: organisationId },
+        role: OrganisationMemberRole.OWNER,
+        status: OrganisationMemberStatus.APPROVED,
+      },
+      relations: {
+        user: true,
+      },
+    });
+
+    if (owner) {
+      await this.notificationsService.create({
+        userId: owner.user.id,
+        type: NotificationType.MEMBERSHIP_REQUEST,
+        title: 'New membership request',
+        body: 'A volunteer has requested to join your organisation.',
+        referenceId: saved.id,
+        referenceType: 'organisation_membership',
+      });
+    }
+    return {
+      id: saved.id,
+      organisationId,
+      status: saved.status,
+      role: saved.role,
+      message: 'Membership request submitted successfully',
+    };
+  }
+
+  async getMyMemberships(userId: string) {
+    const memberships = await this.members.find({
+      where: {
+        user: { id: userId },
+      },
+      relations: {
+        organisation: true,
+      },
+    });
+
+    return memberships.map((membership) => ({
+      id: membership.id,
+      organisationId: membership.organisation.id,
+      organisationName: membership.organisation.org_name,
+      logoUrl: membership.organisation.logo_url ?? null,
+      status: membership.status,
+      role: membership.role,
+    }));
+  }
+
+
+  async getPendingMembershipRequests(userId: string) {
+    // 1. Find the organisation owned by the logged-in user
+    const organisation = await this.findByOwner(userId);
+
+    if (!organisation) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    // 2. Fetch pending membership requests
+    const requests = await this.members.find({
+      where: {
+        organisation: { id: organisation.id },
+        status: OrganisationMemberStatus.PENDING,
+      },
+      relations: {
+        user: true,
+      },
+      order: {
+        id: 'DESC',
+      },
+    });
+
+    // 3. Return volunteer details
+    return requests.map((request) => ({
+      id: request.id,
+      volunteerId: request.user.id,
+      volunteerName: request.user.name,
+      volunteerEmail: request.user.email,
+      status: request.status,
+    }));
+  }
+
+
+  async decideMembershipRequest(
+    userId: string,
+    membershipId: string,
+    status: OrganisationMemberStatus.APPROVED | OrganisationMemberStatus.REJECTED,
+  ) {
+    // 1. Find the organisation owned by the logged-in user
+    const organisation = await this.findByOwner(userId);
+
+    if (!organisation) {
+      throw new NotFoundException('Organisation not found');
+    }
+
+    // 2. Find the membership request
+    const membership = await this.members.findOne({
+      where: {
+        id: membershipId,
+        organisation: { id: organisation.id },
+        status: OrganisationMemberStatus.PENDING,
+      },
+    });
+
+    if (!membership) {
+      throw new NotFoundException('Pending membership request not found');
+    }
+
+    // 3. Update the request status
+    membership.status = status;
+    membership.decidedBy = { id: userId } as any;
+    membership.decidedAt = new Date();
+
+    await this.members.save(membership);
+
+    return {
+      id: membership.id,
+      status: membership.status,
+      message: `Membership request ${status} successfully`,
+    };
+  }
+
+
   async getById(
     id: string,
     userId: string,
@@ -247,6 +457,20 @@ export class OrganisationsService {
       throw new BadRequestException('Verification document must belong to this organisation');
     }
   }
+  private assertOrganisationLogoOwner(
+    userId: string,
+    logoUrl?: string | null,
+  ): void {
+    if (!logoUrl) return;
+
+    const expectedPrefix = `organisation-logos/${userId}/`;
+
+    if (!logoUrl.startsWith(expectedPrefix)) {
+      throw new BadRequestException(
+        'Logo must belong to the current organisation user',
+      );
+    }
+  }
 
   private async toOwnerResponse(organisation: Organisation, userId: string): Promise<OrganisationOwnerResponse> {
     return {
@@ -254,6 +478,7 @@ export class OrganisationsService {
       orgName: organisation.org_name,
       about: organisation.about ?? null,
       website: organisation.website ?? null,
+      logoUrl: organisation.logo_url ?? null,
       registrationType: organisation.registration_type ?? null,
       registrationId: organisation.registration_id ?? null,
       verificationDocUrl: organisation.verification_doc_url ?? null,
@@ -269,6 +494,7 @@ export class OrganisationsService {
       orgName: organisation.org_name,
       about: organisation.about ?? null,
       website: organisation.website ?? null,
+      logoUrl: organisation.logo_url ?? null,
       registrationType: organisation.registration_type ?? null,
       verificationStatus: organisation.verification_status,
       ratingAvg: organisation.rating_avg,
