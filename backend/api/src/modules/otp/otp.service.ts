@@ -1,0 +1,185 @@
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHmac, randomInt, timingSafeEqual } from 'crypto';
+import { IsNull, Repository } from 'typeorm';
+import { Otp } from '../../database/entities/otp.entity';
+import { EmailService } from '../email/email.service';
+import { SendOtpDto } from '../../dtos/otp/send-otp.dto';
+import { VerifyOtpDto } from '../../dtos/otp/verify-otp.dto';
+
+@Injectable()
+export class OtpService {
+  private readonly logger = new Logger(OtpService.name);
+
+  private readonly otpTtlSeconds: number;
+  private readonly MAX_ATTEMPTS = 5;
+
+  private readonly hashSecret: string;
+
+  constructor(
+    @InjectRepository(Otp)
+    private readonly otpRepository: Repository<Otp>,
+
+    private readonly emailService: EmailService,
+
+    private readonly configService: ConfigService,
+  ) {
+    const secret = this.configService.get<string>('OTP_HASH_SECRET');
+
+    this.otpTtlSeconds =
+      this.configService.get<number>('OTP_TTL_SECONDS', 300);
+
+    if (!secret) {
+      throw new Error('OTP_HASH_SECRET is not configured');
+    }
+
+    this.hashSecret = secret;
+  }
+
+  private hashOtp(email: string, purpose: string, code: string): string {
+    return createHmac('sha256', this.hashSecret)
+      .update(`${email}:${purpose}:${code}`)
+      .digest('hex');
+  }
+
+  private compareHashes(
+    storedHash: string,
+    submittedHash: string,
+  ): boolean {
+    const stored = Buffer.from(storedHash, 'hex');
+    const submitted = Buffer.from(submittedHash, 'hex');
+
+    if (stored.length !== submitted.length) {
+      return false;
+    }
+
+    return timingSafeEqual(stored, submitted);
+  }
+
+  async sendOtp(dto: SendOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const purpose = dto.purpose;
+
+    // Invalidate any previous unused OTP for this email and purpose.
+    await this.otpRepository.update(
+      {
+        email,
+        purpose,
+        verifiedAt: IsNull(),
+      },
+      {
+        expiresAt: new Date(),
+      },
+    );
+
+    const code = randomInt(100000, 1000000).toString();
+
+    const otp = this.otpRepository.create({
+      email,
+      purpose,
+      codeHash: this.hashOtp(email, purpose, code),
+      expiresAt: new Date(
+        Date.now() + this.otpTtlSeconds * 1000,
+      ),
+      attempts: 0,
+      verifiedAt: null,
+    });
+
+    const savedOtp = await this.otpRepository.save(otp);
+
+    try {
+      await this.emailService.sendEmail({
+        to: email,
+        subject: 'Your verification code',
+        text: `Your verification code is ${code}. It expires in 5 minutes.`,
+        html: `
+          <div style="font-family: Arial, sans-serif;">
+            <h2>Email verification</h2>
+            <p>Your verification code is:</p>
+            <h1 style="letter-spacing: 8px;">${code}</h1>
+            <p>This code expires in 5 minutes.</p>
+            <p>If you did not request this code, ignore this email.</p>
+          </div>
+        `,
+      });
+    } catch (error) {
+      await this.otpRepository.delete(savedOtp.id);
+
+      this.logger.error(
+        `OTP email delivery failed for ${email}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      throw new ServiceUnavailableException(
+        'Unable to send verification email',
+      );
+    }
+
+    return {
+      message: 'OTP sent successfully',
+      expiresIn: this.otpTtlSeconds,
+    };
+  }
+
+  async verifyOtp(dto: VerifyOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const purpose = dto.purpose;
+
+    const otp = await this.otpRepository.findOne({
+      where: {
+        email,
+        purpose,
+        verifiedAt: IsNull(),
+      },
+      order: {
+        createdAt: 'DESC',
+      },
+    });
+
+    if (!otp) {
+      throw new BadRequestException(
+        'OTP not found or already used',
+      );
+    }
+
+    if (otp.expiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException('OTP has expired');
+    }
+
+    if (otp.attempts >= this.MAX_ATTEMPTS) {
+      throw new BadRequestException(
+        'Maximum verification attempts exceeded',
+      );
+    }
+
+    const submittedHash = this.hashOtp(
+      email,
+      purpose,
+      dto.code,
+    );
+
+    const isValid = this.compareHashes(
+      otp.codeHash,
+      submittedHash,
+    );
+
+    if (!isValid) {
+      otp.attempts += 1;
+      await this.otpRepository.save(otp);
+
+      throw new BadRequestException('Invalid OTP');
+    }
+
+    otp.verifiedAt = new Date();
+
+    await this.otpRepository.save(otp);
+
+    return {
+      message: 'OTP verified successfully',
+      verified: true,
+      purpose,
+    };
+  }
+}

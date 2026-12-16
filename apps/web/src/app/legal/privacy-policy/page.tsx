@@ -7,62 +7,102 @@ import {
   Database,
   Mail,
   UserCheck,
+  FileCheck,
+  Cookie,
+  Users,
+  RefreshCw,
 } from "lucide-react";
 
 const sections = [
   {
-    icon: Database,
-    title: "1. Information We Collect",
+    icon: FileCheck,
+    title: "1. Introduction",
     content: [
-      "Account information such as your name, email address, phone number and account role.",
-      "Profile information such as organisation details, location, website and descriptions.",
-      "Documents submitted by organisations for verification, where applicable.",
-      "Platform activity and information related to opportunities, applications and participation.",
+      "Light for Volunteer (the “Platform”, “we”, “our” or “us”) is an initiative of Amaanitvam Foundation India, a Section 8 non-profit company incorporated in India.",
+      "The Platform aims to connect volunteers, students, internship seekers, fellows and individuals with NGOs, non-profit organisations and other social-impact organisations.",
+    ],
+  },
+  {
+    icon: Database,
+    title: "2. Information We Collect",
+    content: [
+      "Personal information: Depending on how you use the Platform, we may collect your name, email address, phone number, age or date of birth where necessary, city, state, education, skills, interests, volunteering experience, resume and profile information.",
+      "Organisation information: We may collect organisation name, address, registration certificate and number, PAN, NGO Darpan ID where applicable, official contact details, authorised representative details and verification documents.",
+      "Technical information: We may collect IP address, browser and device information, website usage information, and cookies or similar technologies where used.",
     ],
   },
   {
     icon: Eye,
-    title: "2. How We Use Your Information",
+    title: "3. How We Use Information",
     content: [
-      "To create and manage user accounts.",
-      "To connect volunteers, mentors and organisations.",
-      "To review organisation registration and verification submissions.",
-      "To communicate important account updates and platform notifications.",
-      "To maintain platform security and improve our services.",
+      "We may use information to create and manage accounts.",
+      "To connect volunteers with opportunities and process applications.",
+      "To verify organisations and their representatives.",
+      "To communicate updates and respond to enquiries and complaints.",
+      "To prevent fraud, impersonation and misuse.",
+      "To improve the Platform and comply with applicable legal obligations.",
+    ],
+  },
+  {
+    icon: Users,
+    title: "4. Sharing of Information",
+    content: [
+      "We may share relevant information with organisations to which you apply or express interest.",
+      "Information may be shared with service providers supporting hosting, email, security or Platform operations.",
+      "Information may be disclosed to competent authorities where required by law, or to parties where necessary to protect users and address safety concerns.",
+      "We do not sell personal information. Organisations receiving applicant information are responsible for handling it appropriately and in accordance with applicable law.",
+    ],
+  },
+  {
+    icon: FileCheck,
+    title: "5. NGO Verification Documents",
+    content: [
+      "Documents submitted by organisations may contain confidential or personal information.",
+      "Access to these documents will be limited to authorised personnel and they will be used for verification, compliance, safety and related purposes.",
+      "Confidential documents and identity records will not be publicly displayed unless there is a lawful basis and appropriate authorisation.",
     ],
   },
   {
     icon: Lock,
-    title: "3. Information Protection",
+    title: "6. Data Security and Retention",
     content: [
-      "We aim to protect personal information through appropriate technical and organisational safeguards.",
-      "Access to verification documents and account information should be limited to authorised personnel.",
-      "Users should keep their login credentials confidential and notify us if they suspect unauthorised account access.",
+      "We take reasonable technical and organisational measures to protect information against unauthorised access, disclosure, alteration, loss or misuse.",
+      "No online transmission or storage can be guaranteed completely secure.",
+      "Information is retained only as reasonably necessary for service delivery, verification, dispute resolution, safety and legal compliance. It may then be deleted, anonymised or securely disposed of, subject to applicable law.",
     ],
   },
   {
     icon: UserCheck,
-    title: "4. Information Sharing",
+    title: "7. Your Rights and Choices",
     content: [
-      "Information may be shared with relevant platform users when necessary to provide platform services.",
-      "Organisation information and verification status may be visible to users where required for transparency.",
-      "Information may be disclosed where required by applicable law or a valid legal request.",
+      "Subject to applicable law, you may request access to, correction of or deletion of your personal information.",
+      "You may withdraw consent where processing is based on consent.",
+      "You may also raise privacy-related concerns by contacting us using the details provided below.",
     ],
   },
   {
-    icon: Database,
-    title: "5. Data Retention",
+    icon: Users,
+    title: "8. Children and Minors",
     content: [
-      "Information may be retained for as long as necessary to operate the platform, maintain records, resolve disputes and meet legal obligations.",
-      "Specific retention periods and deletion procedures should be confirmed with the platform administrator.",
+      "Where users below 18 may use the Platform, appropriate safeguards and verifiable parental or guardian consent will be applied where required by applicable law.",
+      "Activities involving children must follow the Platform’s Child Safeguarding requirements and applicable child-protection law.",
     ],
   },
   {
-    icon: ShieldCheck,
-    title: "6. Your Choices and Rights",
+    icon: Cookie,
+    title: "9. Cookies and Third-Party Websites",
     content: [
-      "You should keep your account and profile information accurate and up to date.",
-      "You may contact the platform team to request access to, correction of or deletion of your personal information, subject to applicable legal and operational requirements.",
+      "The Platform may use cookies or similar technologies for sessions, functionality, analytics or security.",
+      "You may manage cookies through your browser settings, although disabling them may affect Platform functionality.",
+      "External links are governed by the privacy practices of their respective operators.",
+    ],
+  },
+  {
+    icon: RefreshCw,
+    title: "10. Changes and Contact",
+    content: [
+      "We may update this Policy and publish the revised version with an updated date.",
+      "Privacy questions, requests or complaints may be sent to either of the official email addresses provided below.",
     ],
   },
 ];
@@ -85,12 +125,12 @@ export default function PrivacyPolicyPage() {
           </h1>
 
           <p className="mt-5 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed text-[#52718e]">
-            Your privacy matters. This page explains how information may be
-            collected, used and protected while using our platform.
+            This Policy explains how Light for Volunteer may collect, use,
+            share and protect information when you use our Platform.
           </p>
 
           <p className="mt-4 text-sm text-[#66829b]">
-            Draft for review · Effective date to be confirmed
+            Effective Date: 26 November 2026 | Last Updated: 26 November 2026
           </p>
         </div>
       </section>
@@ -100,13 +140,37 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-xl font-bold text-[#0f2a43] mb-3">
             About This Policy
           </h2>
+
           <p className="text-sm sm:text-base leading-7 text-[#52718e]">
-            Light For Volunteer is an initiative of Amaanitvam Foundation.
-            This draft describes the general privacy practices relevant to
-            the platform, which connects volunteers, mentors and social impact
-            organisations. The final policy should be reviewed and approved
-            by the organisation before publication.
+            Light for Volunteer is an initiative of Amaanitvam Foundation
+            India, a Section 8 non-profit company incorporated in India.
+            The Platform connects volunteers, students, internship seekers,
+            fellows and individuals with NGOs, non-profit organisations and
+            other social-impact organisations.
           </p>
+
+          <div className="mt-5 border-t border-[#dbeafe] pt-5 space-y-2 text-sm text-[#52718e]">
+            <p>
+              <strong className="text-[#0f2a43]">Platform Operator:</strong>{" "}
+              Amaanitvam Foundation India
+            </p>
+            <p>
+              <strong className="text-[#0f2a43]">Company Type:</strong>{" "}
+              Section 8 Non-Profit Company
+            </p>
+            <p>
+              <strong className="text-[#0f2a43]">CIN:</strong>{" "}
+              U88900DL2025NPL455183
+            </p>
+            <p>
+              <strong className="text-[#0f2a43]">Incorporated:</strong>{" "}
+              12 September 2025
+            </p>
+            <p>
+              <strong className="text-[#0f2a43]">Website:</strong>{" "}
+              www.lightforvolunteer.org
+            </p>
+          </div>
         </div>
 
         <div className="space-y-6">
@@ -153,16 +217,38 @@ export default function PrivacyPolicyPage() {
           </div>
 
           <p className="text-sm sm:text-base leading-7 text-[#52718e]">
-            If you have questions or privacy-related requests, contact our
-            support team.
+            For privacy questions, requests or complaints, contact
+            Amaanitvam Foundation India or the Light for Volunteer
+            administration team:
           </p>
 
-          <a
-            href="mailto:support@amaanitvam.org"
-            className="inline-block mt-3 font-semibold text-[#0369a1] hover:underline"
-          >
-            support@amaanitvam.org
-          </a>
+          <div className="mt-4 space-y-2">
+            <p>
+              <a
+                href="mailto:contactus@amaanitvam.org"
+                className="font-semibold text-[#0369a1] hover:underline"
+              >
+                contactus@amaanitvam.org
+              </a>
+            </p>
+            <p>
+              <a
+                href="mailto:admin@lightforvolunteer.org"
+                className="font-semibold text-[#0369a1] hover:underline"
+              >
+                admin@lightforvolunteer.org
+              </a>
+            </p>
+            <p className="text-sm text-[#52718e]">
+              Phone:{" "}
+              <a
+                href="tel:+919899923266"
+                className="font-semibold text-[#0369a1] hover:underline"
+              >
+                +91 9899923266
+              </a>
+            </p>
+          </div>
         </section>
 
         <div className="mt-10 text-center">

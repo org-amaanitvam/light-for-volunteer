@@ -1,6 +1,8 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Application } from '../../database/entities/application.entity';
@@ -15,6 +17,11 @@ import { CreateApplicationDto } from '../../dtos/application/create-application.
 import { GamificationService } from '../gamification/gamification.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/enums/notification-type.enum';
+import { In, IsNull } from 'typeorm';
+import { LocationType } from '../../database/enums/location-type.enum';
+
+const CHECK_IN_AUDIENCE = 'volunteer-attendance';
+const CHECK_IN_SECONDS = 15 * 60;
 
 /**
  * Pitch/application lifecycle.
@@ -37,6 +44,8 @@ export class ApplicationsService {
     private readonly memberRepo: Repository<OrganisationMember>,
     private readonly gamificationService: GamificationService,
     private readonly notifications: NotificationsService,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
   ) { }
 
   async create(volunteerId: string, dto: CreateApplicationDto) {
@@ -48,45 +57,33 @@ export class ApplicationsService {
       throw new NotFoundException('Opportunity not found');
     }
 
-    if (opportunity.status !== OpportunityStatus.LIVE) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (opportunity.status !== OpportunityStatus.LIVE ||
+        (opportunity.deadline && new Date(opportunity.deadline).toISOString().slice(0, 10) < today)) {
       throw new BadRequestException('Applications are closed for this opportunity');
     }
 
-    const existing = await this.applicationRepo.findOne({
-      where: {
-        opportunity: { id: dto.opportunityId },
-        volunteer: { id: volunteerId },
-      },
-    });
-    if (existing) {
-      throw new ConflictException('You have already applied to this opportunity');
-    }
-
-    const previousApplicationCount = await this.applicationRepo.count({
-      where: {
-        volunteer: { id: volunteerId },
-      },
-    });
-
-    // Profile rows are created lazily by the profile API. Ensure one exists
-    // before awarding first-application points so a new volunteer can apply
-    // without visiting their profile page first.
-    await this.volunteerProfileRepo
-      .createQueryBuilder()
-      .insert()
-      .into(VolunteerProfile)
-      .values({ user: { id: volunteerId } as any })
-      .orIgnore()
-      .execute();
-
     try {
-      const saved = await this.applicationRepo.save(
-        this.applicationRepo.create({
+      const { saved, previousApplicationCount } = await this.applicationRepo.manager.transaction(async (manager) => {
+        // Serialize applications for the same volunteer across web and WhatsApp.
+        await manager.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [volunteerId]);
+        const applications = manager.getRepository(Application);
+        const existing = await applications.exists({
+          where: { opportunity: { id: dto.opportunityId }, volunteer: { id: volunteerId } },
+        });
+        if (existing) throw new ConflictException('You have already applied to this opportunity');
+
+        const previousApplicationCount = await applications.count({ where: { volunteer: { id: volunteerId } } });
+        await manager.createQueryBuilder().insert().into(VolunteerProfile)
+          .values({ user: { id: volunteerId } }).orIgnore().execute();
+
+        const saved = await applications.save(applications.create({
           opportunity,
           volunteer: { id: volunteerId },
           pitch_text: dto.pitchText.trim(),
-        }),
-      );
+        }));
+        return { saved, previousApplicationCount };
+      });
 
       try {
         const organisationOwnerId = opportunity.organisation
@@ -121,7 +118,6 @@ export class ApplicationsService {
           );
         }
       }
-
       return {
         ...this.serialize(saved),
         opportunity_id: opportunity.id,
@@ -158,7 +154,7 @@ export class ApplicationsService {
 
     const applications = await this.applicationRepo.find({
       where: { opportunity: { id: opportunityId } },
-      relations: { volunteer: true },
+      relations: { opportunity: { organisation: true }, volunteer: true },
       order: { applied_at: 'ASC' },
     });
     return applications.map((application) => ({
@@ -170,6 +166,70 @@ export class ApplicationsService {
         city: application.volunteer.city,
       },
     }));
+  }
+
+  async createAttendanceCode(id: string, userId: string, role: string, hours: number) {
+    const opportunity = await this.opportunityRepo.findOne({
+      where: { id },
+      relations: { organisation: true },
+    });
+    if (!opportunity) throw new NotFoundException('Opportunity not found');
+    if (role !== 'admin' && !(await this.isApprovedOwner(opportunity.organisation?.id, userId))) {
+      throw new ForbiddenException('You can only issue codes for your own drives');
+    }
+    if (opportunity.micro_task || opportunity.location_type === LocationType.REMOTE ||
+        opportunity.status !== OpportunityStatus.LIVE) {
+      throw new BadRequestException('Check-in codes are available for live in-person and hybrid drives');
+    }
+
+    const token = await this.jwt.signAsync({ opportunityId: id, hours }, {
+      secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
+      algorithm: 'HS256',
+      audience: CHECK_IN_AUDIENCE,
+      expiresIn: CHECK_IN_SECONDS,
+    });
+    return { token, expiresInSeconds: CHECK_IN_SECONDS };
+  }
+
+  async checkIn(token: string, volunteerId: string) {
+    const claims = await this.jwt.verifyAsync<{ opportunityId: string; hours: number }>(token, {
+      secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
+      algorithms: ['HS256'],
+      audience: CHECK_IN_AUDIENCE,
+    }).catch(() => {
+      throw new BadRequestException('Check-in code is invalid or expired');
+    });
+    const application = await this.applicationRepo.findOne({
+      where: { opportunity: { id: claims.opportunityId }, volunteer: { id: volunteerId } },
+      relations: { opportunity: { organisation: true }, volunteer: true },
+    });
+    if (!application) throw new NotFoundException('No application found for this drive');
+    if (application.verification_method === 'qr_check_in') return this.serialize(application);
+    if (application.status !== ApplicationStatus.SELECTED ||
+        application.opportunity.status !== OpportunityStatus.LIVE ||
+        application.opportunity.location_type === LocationType.REMOTE ||
+        application.opportunity.micro_task) {
+      throw new BadRequestException('Check-in requires a selected application for a live drive');
+    }
+    return this.transitionStatus(application, ApplicationStatus.COMPLETED, claims.hours, 'qr_check_in');
+  }
+
+  async submitWork(id: string, volunteerId: string, submission: string) {
+    const application = await this.applicationRepo.findOne({
+      where: { id, volunteer: { id: volunteerId } },
+      relations: { opportunity: { organisation: true }, volunteer: true },
+    });
+    if (!application) throw new NotFoundException('Application not found');
+    if (!application.opportunity.micro_task || application.status !== ApplicationStatus.SELECTED) {
+      throw new BadRequestException('Only selected micro-volunteering applications can submit work');
+    }
+    if (!submission.trim()) throw new BadRequestException('Enter a work submission');
+    const saved = await this.applicationRepo.update({
+      id, status: ApplicationStatus.SELECTED, work_submission: IsNull(),
+    }, { work_submission: submission.trim() });
+    if (!saved.affected) throw new ConflictException('Work was already submitted or the application changed');
+    application.work_submission = submission.trim();
+    return this.serialize(application);
   }
 
   async updateStatus(id: string, status: ApplicationStatus, userId: string, userRole: string, hoursCompleted?: number) {
@@ -188,6 +248,21 @@ export class ApplicationsService {
       throw new ForbiddenException('You can only update applicants to your own opportunities');
     }
 
+    if (status === ApplicationStatus.COMPLETED && application.opportunity.micro_task) {
+      if (!application.work_submission) {
+        throw new BadRequestException('The volunteer must submit work before it can be approved');
+      }
+      return this.transitionStatus(application, status, 1, 'micro_task_review');
+    }
+    return this.transitionStatus(application, status, hoursCompleted);
+  }
+
+  private async transitionStatus(
+    application: Application,
+    status: ApplicationStatus,
+    hoursCompleted?: number,
+    verificationMethod?: NonNullable<Application['verification_method']>,
+  ) {
     const allowed: Record<ApplicationStatus, ApplicationStatus[]> = {
       [ApplicationStatus.APPLIED]: [ApplicationStatus.SHORTLISTED, ApplicationStatus.SELECTED, ApplicationStatus.REJECTED],
       [ApplicationStatus.SHORTLISTED]: [ApplicationStatus.SELECTED, ApplicationStatus.REJECTED],
@@ -200,6 +275,9 @@ export class ApplicationsService {
     }
 
     const previousStatus = application.status;
+    if (status === previousStatus && application.verification_method) {
+      return this.serialize(application);
+    }
     application.status = status;
     if (status === ApplicationStatus.COMPLETED && !application.completed_at) {
       application.completed_at = new Date();
@@ -207,7 +285,18 @@ export class ApplicationsService {
     if (status === ApplicationStatus.COMPLETED && hoursCompleted !== undefined) {
       application.completed_hours = hoursCompleted;
     }
-    const saved = await this.applicationRepo.save(application);
+    application.verification_method = verificationMethod ?? application.verification_method;
+    const result = await this.applicationRepo.update(
+      { id: application.id, status: previousStatus, verification_method: IsNull() },
+      {
+        status: application.status,
+        completed_at: application.completed_at,
+        completed_hours: application.completed_hours,
+        verification_method: application.verification_method,
+      },
+    );
+    if (!result.affected) throw new ConflictException('The application changed. Refresh and try again.');
+    const saved = application;
 
     if (previousStatus !== status) {
       try {
@@ -260,6 +349,7 @@ export class ApplicationsService {
       id: application.id,
       opportunity_id: application.opportunity?.id,
       opportunity_title: application.opportunity?.title,
+      micro_task: application.opportunity?.micro_task ?? false,
       organisation: application.opportunity?.organisation?.org_name,
       volunteer_id: application.volunteer?.id,
       pitch_text: application.pitch_text,
@@ -267,6 +357,8 @@ export class ApplicationsService {
       applied_at: application.applied_at,
       completed_at: application.completed_at ?? null,
       completed_hours: application.completed_hours ?? 0,
+      verification_method: application.verification_method ?? null,
+      work_submission: application.work_submission ?? null,
     };
   }
 
@@ -297,5 +389,45 @@ export class ApplicationsService {
         },
       }),
     );
+  }
+
+  async bulkUpdateStatus(
+    ids: string[],
+    status: ApplicationStatus,
+    userId: string,
+    userRole: string,
+    hoursCompleted?: number,
+  ) {
+    const applications = await this.applicationRepo.find({
+      where: { id: In(ids) },
+      relations: { opportunity: { organisation: true } },
+    });
+
+    const foundIds = new Set(applications.map((a) => a.id));
+    const missing = ids.filter((id) => !foundIds.has(id));
+    if (missing.length) {
+      throw new NotFoundException(`Applications not found: ${missing.join(', ')}`);
+    }
+
+    // Authorise every organisation up front so a mixed batch fails as a whole.
+    if (userRole !== 'admin') {
+      const orgIds = [...new Set(applications.map((a) => a.opportunity.organisation?.id))];
+      for (const orgId of orgIds) {
+        if (!(await this.isApprovedOwner(orgId, userId))) {
+          throw new ForbiddenException('You can only update applicants to your own opportunities');
+        }
+      }
+    }
+
+    const results: { id: string; ok: boolean; error?: string }[] = [];
+    for (const id of ids) {
+      try {
+        await this.updateStatus(id, status, userId, userRole, hoursCompleted);
+        results.push({ id, ok: true });
+      } catch (err) {
+        results.push({ id, ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    return { updated: results.filter((r) => r.ok).length, results };
   }
 }

@@ -30,31 +30,12 @@ function LanguageToggle() {
     >
       <Languages className="h-4 w-4 ml-1 text-[#0369a1]" />
 
-      <button
-        type="button"
-        onClick={() => setLanguage("en")}
-        aria-pressed={language === "en"}
-        className={`rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-          language === "en"
-            ? "bg-[#0369a1] text-white"
-            : "text-[#335577] hover:bg-[#e0f2fe]"
-        }`}
-      >
-        EN
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setLanguage("hi")}
-        aria-pressed={language === "hi"}
-        className={`rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-          language === "hi"
-            ? "bg-[#0369a1] text-white"
-            : "text-[#335577] hover:bg-[#e0f2fe]"
-        }`}
-      >
-        हिंदी
-      </button>
+      {([["en", "EN"], ["hi", "हिंदी"], ["or", "ଓଡ଼ିଆ"]] as const).map(([code, label]) => (
+        <button key={code} type="button" lang={code} onClick={() => setLanguage(code)} aria-pressed={language === code}
+          className={`rounded-lg px-2 py-1 text-xs font-bold transition-colors ${language === code ? "bg-[#0369a1] text-white" : "text-[#335577] hover:bg-[#e0f2fe]"}`}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -62,7 +43,7 @@ function LanguageToggle() {
 export function Navbar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authDropdownOpen, setAuthDropdownOpen] = useState(false);
@@ -312,9 +293,7 @@ export function Navbar() {
                               {t("registerOrganisation")}
                             </div>
                             <div className="text-[11px] text-[#5a7b9d]">
-                              {language === "hi"
-                                ? "अवसर प्रकाशित करें और स्वयंसेवकों का समन्वय करें"
-                                : "Post drives & coordinate volunteers"}
+                              {t("coordinate")}
                             </div>
                           </div>
                         </Link>

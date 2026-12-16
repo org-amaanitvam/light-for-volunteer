@@ -13,6 +13,7 @@ import { StorageModule } from '../storage/storage.module';
 import { Application } from '../../database/entities/application.entity';
 import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
 import { OrganisationDocumentsModule } from '../organisations/organisation-documents.module';
+import { EmailModule } from '../email/email.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { OrganisationDocumentsModule } from '../organisations/organisation-docum
     ]),
     StorageModule,
     OrganisationDocumentsModule,
+    EmailModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],

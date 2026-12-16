@@ -33,20 +33,20 @@ export const envValidationSchema = Joi.object({
   REDIS_URL: Joi.string().uri({ scheme: ['redis', 'rediss'] }).allow('').optional(),
 
   JWT_ACCESS_SECRET: Joi.string()
-  .min(16)
-  .when('NODE_ENV', {
-    is: 'production',
-    then: Joi.string().min(32),
-  })
-  .required(),
+    .min(16)
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string().min(32),
+    })
+    .required(),
 
   JWT_REFRESH_SECRET: Joi.string()
-  .min(16)
-  .when('NODE_ENV', {
-    is: 'production',
-    then: Joi.string().min(32),
-  })
-  .required(),
+    .min(16)
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string().min(32),
+    })
+    .required(),
 
   JWT_ACCESS_TTL: Joi.string().default('15m'),
   JWT_REFRESH_TTL: Joi.string().default('7d'),
@@ -63,15 +63,15 @@ export const envValidationSchema = Joi.object({
   THROTTLE_AUTH_TTL: Joi.number().integer().positive().default(60),
   THROTTLE_AUTH_LIMIT: Joi.number().integer().positive().default(10),
   THROTTLE_GLOBAL_LIMIT: Joi.number()
-  .integer()
-  .positive()
-  .default(100),
+    .integer()
+    .positive()
+    .default(100),
 
 
   ADMIN_EMAIL: Joi.string().email().allow('').optional(),
   ADMIN_PASSWORD: Joi.string().allow('').optional(),
   ADMIN_NAME: Joi.string().allow('').default('Platform Admin'),
-  
+
   STORAGE_PROVIDER: Joi.string().valid('r2').default('r2'),
   R2_ACCOUNT_ID: Joi.string().required(),
   R2_REGION: Joi.string().default('auto'),
@@ -79,4 +79,15 @@ export const envValidationSchema = Joi.object({
   R2_BUCKET_NAME: Joi.string().min(3).required(),
   R2_ACCESS_KEY_ID: Joi.string().min(1).required(),
   R2_SECRET_ACCESS_KEY: Joi.string().min(1).required(),
+  SMTP_HOST: Joi.string().allow('').optional(),
+  SMTP_PORT: Joi.number().port().default(587),
+  SMTP_SECURE: Joi.boolean()
+    .truthy('true')
+    .falsy('false')
+    .default(false),
+  EMAIL_USER: Joi.string().allow('').optional(),
+  EMAIL_PASS: Joi.string().allow('').optional(),
+
+  OTP_HASH_SECRET: Joi.string().min(32).required(),
+  OTP_TTL_SECONDS: Joi.number().integer().positive().default(300),
 }).unknown(true);

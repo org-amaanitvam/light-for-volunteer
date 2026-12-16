@@ -3,16 +3,17 @@ import {
   IsEnum,
   IsInt,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
-  Max,
-  Matches,
 } from 'class-validator';
 
 export enum StoragePurpose {
   RESUME = 'resume',
   VERIFICATION = 'verification',
   PORTFOLIO = 'portfolio',
+  ORGANISATION_LOGO = 'organisation-logo',
 }
 
 export class PresignUploadDto {

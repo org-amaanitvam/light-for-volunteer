@@ -4,6 +4,7 @@ import { Organisation } from '../../database/entities/organisation.entity';
 import { OrganisationMember } from '../../database/entities/organisation-member.entity';
 import { Review } from '../../database/entities/review.entity';
 import { User } from '../users/entities/user.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { OrganisationsController } from './organisations.controller';
 import { OrganisationsService } from './organisations.service';
 import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
@@ -21,6 +22,7 @@ import { StorageModule } from '../storage/storage.module';
     ]),
     OrganisationDocumentsModule,
     StorageModule,
+    NotificationsModule,
   ],
   controllers: [OrganisationsController],
   providers: [OrganisationsService],

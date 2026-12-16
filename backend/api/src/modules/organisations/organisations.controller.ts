@@ -16,6 +16,7 @@ import { UpdateOrganisationDto } from '../../dtos/organisation/update-organisati
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OrganisationsService } from './organisations.service';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
+import { OrganisationMemberStatus } from '../../database/enums/organisation-member-status.enum';
 
 @ApiTags('organisations')
 @ApiBearerAuth()
@@ -69,6 +70,66 @@ export class OrganisationsController {
   @Get('ping')
   ping() {
     return { module: 'organisations', status: 'ok', owner: 'Dhruv' };
+  }
+
+  @Public()
+  @Get('public')
+  @ApiOperation({ summary: 'List all verified public organisations' })
+  getPublicOrganisations() {
+    return this.service.getPublicOrganisations();
+  }
+  @Roles('volunteer')
+  @Post(':id/membership')
+  @ApiOperation({ summary: 'Request membership in an organisation' })
+  requestMembership(
+    @Param('id', ParseUUIDPipe) organisationId: string,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.requestMembership(organisationId, userId);
+  }
+
+  @Roles('volunteer')
+  @Get('me/memberships')
+  @ApiOperation({ summary: 'Get my organisation memberships' })
+  getMyMemberships(
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.getMyMemberships(userId);
+  }
+  @Roles('organisation')
+  @Get('me/membership-requests')
+  @ApiOperation({ summary: 'Get pending organisation membership requests' })
+  getPendingMembershipRequests(
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.getPendingMembershipRequests(userId);
+  }
+  @Roles('organisation')
+  @Patch('me/membership-requests/:membershipId/approve')
+  @ApiOperation({ summary: 'Approve a membership request' })
+  approveMembershipRequest(
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.decideMembershipRequest(
+      userId,
+      membershipId,
+      OrganisationMemberStatus.APPROVED,
+    );
+  }
+
+  @Roles('organisation')
+  @Patch('me/membership-requests/:membershipId/reject')
+  @ApiOperation({ summary: 'Reject a membership request' })
+  rejectMembershipRequest(
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.decideMembershipRequest(
+      userId,
+      membershipId,
+      OrganisationMemberStatus.REJECTED,
+    );
   }
 
   @Get(':id')

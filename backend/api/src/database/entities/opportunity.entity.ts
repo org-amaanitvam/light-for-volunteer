@@ -67,11 +67,17 @@ export class Opportunity {
   @Column({ type: 'boolean', default: false })
   student_friendly: boolean;
 
+  @Column({ type: 'boolean', default: false })
+  micro_task: boolean;
+
   @Column({ type: 'varchar', length: 128, nullable: true })
   commitment: string | null;
 
   @Column({ type: 'enum', enum: OpportunityStatus, default: OpportunityStatus.DRAFT })
   status: OpportunityStatus;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  published_at: Date | null;
 
   @CreateDateColumn({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   created_at: Date;
