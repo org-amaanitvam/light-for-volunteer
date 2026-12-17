@@ -17,7 +17,7 @@ export class AddOrganisationVerificationNotificationTypes1797465600000
     `);
   }
 
-  public async down(queryRunner: QueryRunner): Promise<void> {
+  public async down(_queryRunner: QueryRunner): Promise<void> {
     // PostgreSQL does not support directly removing enum values.
   }
 }

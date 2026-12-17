@@ -170,30 +170,30 @@ export class OtpService {
   }
 
   private async enforceRateLimit(
-    key: string,
-    limit: number,
-    message: string,
-  ): Promise<void> {
-    const redis = this.getRedis();
+  key: string,
+  limit: number,
+  message: string,
+): Promise<void> {
+  const redis = this.getRedis();
 
-    const count = await this.incrementCounter(
-      key,
-      this.RATE_WINDOW_SECONDS,
+  const count = await this.incrementCounter(
+    key,
+    this.RATE_WINDOW_SECONDS,
+  );
+
+  if (count > limit) {
+    const ttl = await redis.ttl(key);
+
+    throw new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message,
+        retryAfter: Math.max(ttl, 1),
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
     );
-
-    if (count > limit) {
-      const ttl = await redis.ttl(key);
-
-      throw new HttpException(
-  {
-    statusCode: HttpStatus.TOO_MANY_REQUESTS,
-    message: '...',
-    retryAfter: 600 ,
-  },
-  HttpStatus.TOO_MANY_REQUESTS,
-);
-    }
   }
+}
 
   private getAccountKey(
     email: string,
@@ -205,28 +205,28 @@ export class OtpService {
   }
 
   private async checkLockout(
-    email: string,
-    purpose: string,
-  ): Promise<void> {
-    const redis = this.getRedis();
+  email: string,
+  purpose: string,
+): Promise<void> {
+  const redis = this.getRedis();
 
-    const lockKey = `${this.getAccountKey(email, purpose)}:lock`;
+  const lockKey = `${this.getAccountKey(email, purpose)}:lock`;
 
-    const locked = await redis.exists(lockKey);
+  const locked = await redis.exists(lockKey);
 
-    if (locked) {
-      const ttl = await redis.ttl(lockKey);
+  if (locked) {
+    const ttl = await redis.ttl(lockKey);
 
-      throw new HttpException(
-    {
-      statusCode: HttpStatus.TOO_MANY_REQUESTS,
-      message: 'Account temporarily locked for 15 minutes',
-      retryAfter: 900,
-    },
-    HttpStatus.TOO_MANY_REQUESTS,
-  );
-    }
+    throw new HttpException(
+      {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message: 'Account temporarily locked',
+        retryAfter: ttl > 0 ? ttl : this.LOCKOUT_SECONDS,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
+}
 
   private async recordFailedAttempt(
     email: string,
