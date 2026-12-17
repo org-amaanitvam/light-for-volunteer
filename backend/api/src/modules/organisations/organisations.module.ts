@@ -7,6 +7,7 @@ import { User } from '../users/entities/user.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrganisationsController } from './organisations.controller';
 import { OrganisationsService } from './organisations.service';
+import { OtpModule } from '../otp/otp.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { OrganisationsService } from './organisations.service';
       User,
     ]),
     NotificationsModule,
+    OtpModule,
   ],
   controllers: [OrganisationsController],
   providers: [OrganisationsService],
