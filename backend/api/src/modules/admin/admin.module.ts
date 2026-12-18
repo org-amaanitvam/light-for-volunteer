@@ -12,6 +12,7 @@ import { AdminService } from './admin.service';
 import { StorageModule } from '../storage/storage.module';
 import { Application } from '../../database/entities/application.entity';
 import { EmailModule } from '../email/email.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [TypeOrmModule.forFeature([
@@ -25,7 +26,8 @@ import { EmailModule } from '../email/email.module';
     Application
   ]),
   StorageModule,
-  EmailModule
+  EmailModule,
+  NotificationsModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],
