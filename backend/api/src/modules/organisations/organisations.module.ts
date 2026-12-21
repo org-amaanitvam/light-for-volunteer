@@ -9,6 +9,7 @@ import { OrganisationsController } from './organisations.controller';
 import { OrganisationsService } from './organisations.service';
 import { OtpModule } from '../otp/otp.module';
 import { OrganisationDocumentsModule } from './organisation-documents.module';
+import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
 import { StorageModule } from '../storage/storage.module';
 
 @Module({
@@ -18,6 +19,7 @@ import { StorageModule } from '../storage/storage.module';
     OrganisationMember,
     Review,
     User,
+    OrganisationDocument,
   ]),
   OrganisationDocumentsModule,
   StorageModule,
