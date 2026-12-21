@@ -8,18 +8,22 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { OrganisationsController } from './organisations.controller';
 import { OrganisationsService } from './organisations.service';
 import { OtpModule } from '../otp/otp.module';
+import { OrganisationDocumentsModule } from './organisation-documents.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      Organisation,
-      OrganisationMember,
-      Review,
-      User,
-    ]),
-    NotificationsModule,
-    OtpModule,
-  ],
+    Organisation,
+    OrganisationMember,
+    Review,
+    User,
+  ]),
+  OrganisationDocumentsModule,
+  StorageModule,
+  NotificationsModule,
+  OtpModule,
+],
   controllers: [OrganisationsController],
   providers: [OrganisationsService],
 })

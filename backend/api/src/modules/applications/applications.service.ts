@@ -118,7 +118,6 @@ export class ApplicationsService {
           );
         }
       }
-
       return {
         ...this.serialize(saved),
         opportunity_id: opportunity.id,
@@ -437,4 +436,3 @@ export class ApplicationsService {
     return { updated: results.filter((r) => r.ok).length, results };
   }
 }
-

@@ -145,6 +145,49 @@ export interface OrganisationProfileItem {
   reviewCount: number;
 }
 
+export interface PublicOrganisationItem {
+  id: string;
+  orgName: string;
+  about: string | null;
+  website: string | null;
+  logoUrl: string | null;
+  registrationType: string | null;
+  verificationStatus: string;
+  ratingAvg: number;
+  reviewCount: number;
+}
+
+export interface OrganisationMembershipItem {
+  id: string;
+  organisationId: string;
+  organisationName: string;
+  logoUrl: string | null;
+  status: string;
+  role: string;
+}
+
+export interface MembershipRequestItem {
+  id: string;
+  volunteerId: string;
+  volunteerName: string;
+  volunteerEmail: string;
+  status: string;
+}
+
+export interface MembershipRequestResponse {
+  id: string;
+  organisationId: string;
+  status: string;
+  role: string;
+  message: string;
+}
+
+export interface MembershipDecisionResponse {
+  id: string;
+  status: string;
+  message: string;
+}
+
 export interface SearchFacets {
   categories: Record<string, number>;
   types: Record<string, number>;
@@ -513,6 +556,55 @@ class ApiClient {
   public async resubmitMyOrganisation(): Promise<OrganisationProfileItem> {
     return this.request("/organisations/me/resubmit", { method: "POST" });
   }
+
+  public async getPublicOrganisations(): Promise<PublicOrganisationItem[]> {
+  return this.request<PublicOrganisationItem[]>("/organisations/public");
+}
+
+public async requestMembership(
+  organisationId: string,
+): Promise<MembershipRequestResponse> {
+  return this.request<MembershipRequestResponse>(
+    `/organisations/${organisationId}/membership`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+public async getMyMemberships(): Promise<OrganisationMembershipItem[]> {
+  return this.request<OrganisationMembershipItem[]>(
+    "/organisations/me/memberships",
+  );
+}
+
+public async getPendingMembershipRequests(): Promise<MembershipRequestItem[]> {
+  return this.request<MembershipRequestItem[]>(
+    "/organisations/me/membership-requests",
+  );
+}
+
+public async approveMembershipRequest(
+  membershipId: string,
+): Promise<MembershipDecisionResponse> {
+  return this.request<MembershipDecisionResponse>(
+    `/organisations/me/membership-requests/${membershipId}/approve`,
+    {
+      method: "PATCH",
+    },
+  );
+}
+
+public async rejectMembershipRequest(
+  membershipId: string,
+): Promise<MembershipDecisionResponse> {
+  return this.request<MembershipDecisionResponse>(
+    `/organisations/me/membership-requests/${membershipId}/reject`,
+    {
+      method: "PATCH",
+    },
+  );
+}
 
   public async uploadVerificationDocument(file: File): Promise<string> {
     if (file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
