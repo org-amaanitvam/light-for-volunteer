@@ -15,6 +15,7 @@ import { CreateOrganisationDto } from '../../dtos/organisation/create-organisati
 import { UpdateOrganisationDto } from '../../dtos/organisation/update-organisation.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OrganisationsService } from './organisations.service';
+import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { OrganisationMemberStatus } from '../../database/enums/organisation-member-status.enum';
 
 @ApiTags('organisations')
@@ -38,6 +39,13 @@ export class OrganisationsController {
   @ApiOperation({ summary: 'Get the authenticated organisation profile' })
   getMe(@CurrentUser('sub') userId: string) {
     return this.service.getMe(userId);
+  }
+
+  @Roles('organisation')
+  @Get('me/verification-document/download')
+  @ApiOperation({ summary: 'Get a private download URL for the legacy verification document' })
+  getMyVerificationDocumentDownloadUrl(@CurrentUser() user: JwtAccessPayload) {
+    return this.service.getMyVerificationDocumentDownloadUrl(user);
   }
 
   @Roles('organisation')
@@ -70,8 +78,6 @@ export class OrganisationsController {
   getPublicOrganisations() {
     return this.service.getPublicOrganisations();
   }
-
-
   @Roles('volunteer')
   @Post(':id/membership')
   @ApiOperation({ summary: 'Request membership in an organisation' })
@@ -90,8 +96,6 @@ export class OrganisationsController {
   ) {
     return this.service.getMyMemberships(userId);
   }
-
-
   @Roles('organisation')
   @Get('me/membership-requests')
   @ApiOperation({ summary: 'Get pending organisation membership requests' })
@@ -100,21 +104,19 @@ export class OrganisationsController {
   ) {
     return this.service.getPendingMembershipRequests(userId);
   }
-
-
-@Roles('organisation')
-@Patch('me/membership-requests/:membershipId/approve')
-@ApiOperation({ summary: 'Approve a membership request' })
-approveMembershipRequest(
-  @Param('membershipId', ParseUUIDPipe) membershipId: string,
-  @CurrentUser('sub') userId: string,
-) {
-  return this.service.decideMembershipRequest(
-    userId,
-    membershipId,
-    OrganisationMemberStatus.APPROVED,
-  );
-}
+  @Roles('organisation')
+  @Patch('me/membership-requests/:membershipId/approve')
+  @ApiOperation({ summary: 'Approve a membership request' })
+  approveMembershipRequest(
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.service.decideMembershipRequest(
+      userId,
+      membershipId,
+      OrganisationMemberStatus.APPROVED,
+    );
+  }
 
   @Roles('organisation')
   @Patch('me/membership-requests/:membershipId/reject')
@@ -129,7 +131,6 @@ approveMembershipRequest(
       OrganisationMemberStatus.REJECTED,
     );
   }
-
 
   @Get(':id')
   @ApiOperation({ summary: 'Get an organisation by id' })

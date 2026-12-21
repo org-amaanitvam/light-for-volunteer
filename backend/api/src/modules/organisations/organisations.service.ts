@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, type QueryDeepPartialEntity } from 'typeorm';
+import { DataSource, Repository, type QueryDeepPartialEntity } from 'typeorm';
 import { OrganisationMember } from '../../database/entities/organisation-member.entity';
 import { Organisation } from '../../database/entities/organisation.entity';
 import { Review } from '../../database/entities/review.entity';
@@ -14,6 +14,13 @@ import { OrganisationMemberStatus } from '../../database/enums/organisation-memb
 import { VerificationStatus } from '../../database/enums/verification-status.enum';
 import { CreateOrganisationDto } from '../../dtos/organisation/create-organisation.dto';
 import { UpdateOrganisationDto } from '../../dtos/organisation/update-organisation.dto';
+import { User } from '../users/entities/user.entity';
+import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
+import { OrganisationDocumentsService } from './organisation-documents.service';
+import { OrganisationDocumentStatus } from '../../database/enums/organisation-document-status.enum';
+import { OrganisationAccessService } from './organisation-access.service';
+import { StorageService } from '../storage/storage.service';
+import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/enums/notification-type.enum';
 
@@ -26,6 +33,7 @@ type OrganisationOwnerResponse = {
   registrationType: string | null;
   registrationId: string | null;
   verificationDocUrl: string | null;
+  hasVerificationDocument: boolean;
   verificationStatus: VerificationStatus;
   ratingAvg: number;
   reviewCount: number;
@@ -67,9 +75,15 @@ export class OrganisationsService {
     private readonly members: Repository<OrganisationMember>,
     @InjectRepository(Review)
     private readonly reviews: Repository<Review>,
+    @InjectRepository(OrganisationDocument)
+    private readonly organisationDocuments: Repository<OrganisationDocument>,
+    private readonly organisationDocumentsService: OrganisationDocumentsService,
+    private readonly dataSource: DataSource,
+    private readonly organisationAccess: OrganisationAccessService,
+    private readonly storage: StorageService,
 
     private readonly notificationsService: NotificationsService,
-  ) { }
+  ) {}
 
   async create(
     userId: string,
@@ -123,9 +137,44 @@ export class OrganisationsService {
   }
 
   async getMe(userId: string): Promise<OrganisationOwnerResponse> {
-    const organisation = await this.findByOwner(userId);
-    if (!organisation) throw new NotFoundException('Organisation profile has not been created');
-    return this.toOwnerResponse(organisation, userId);
+    const membership = await this.organisationAccess.findApprovedMembership(userId);
+    if (!membership?.organisation) throw new NotFoundException('Organisation profile has not been created');
+    const organisation = membership.organisation;
+    const ownerMembership =
+      await this.organisationAccess.findApprovedOwnerMembershipForOrganisation(
+        organisation.id,
+      );
+    return this.toOwnerResponse(
+      organisation,
+      ownerMembership?.user?.id ?? membership.user?.id ?? userId,
+    );
+  }
+
+  async getMyVerificationDocumentDownloadUrl(user: JwtAccessPayload) {
+    const membership = await this.organisationAccess.requireApprovedMembership(
+      user.sub,
+    );
+    const reference = membership.organisation.verification_doc_url;
+    if (!reference) {
+      throw new NotFoundException('Organisation verification document not found');
+    }
+
+    if (reference.startsWith('https://')) {
+      return { downloadUrl: reference, expiresIn: null };
+    }
+
+    const uploaderId = reference.match(
+      /^verification-documents\/([0-9a-f-]{36})\//i,
+    )?.[1];
+    if (!uploaderId) {
+      throw new NotFoundException('Organisation verification document not found');
+    }
+
+    return this.storage.createOrganisationDocumentDownloadUrl(
+      user,
+      reference,
+      uploaderId,
+    );
   }
 
   async updateMe(
@@ -188,13 +237,43 @@ export class OrganisationsService {
       throw new ConflictException('Only rejected organisations can be resubmitted');
     }
 
-    const result = await this.organisations.update(
-      { id: organisation.id, verification_status: VerificationStatus.REJECTED },
-      { verification_status: VerificationStatus.PENDING },
+    const documents = await this.organisationDocuments.find({
+      where: { organisation: { id: organisation.id } },
+    });
+    this.organisationDocumentsService.validateCompleteness(
+      organisation.registration_type,
+      documents,
     );
-    if (result.affected === 0) {
-      throw new ConflictException('Only rejected organisations can be resubmitted');
-    }
+
+    await this.dataSource.transaction(async (manager) => {
+      const result = await manager.update(
+        Organisation,
+        { id: organisation.id, verification_status: VerificationStatus.REJECTED },
+        { verification_status: VerificationStatus.PENDING },
+      );
+      if (result.affected === 0) {
+        throw new ConflictException('Only rejected organisations can be resubmitted');
+      }
+
+      await manager
+        .getRepository(OrganisationDocument)
+        .createQueryBuilder()
+        .update()
+        .set({
+          status: OrganisationDocumentStatus.PENDING,
+          rejectionReason: null,
+        })
+        .where('organisation_id = :organisationId', {
+          organisationId: organisation.id,
+        })
+        .andWhere('status IN (:...statuses)', {
+          statuses: [
+            OrganisationDocumentStatus.REJECTED,
+            OrganisationDocumentStatus.NEEDS_INFO,
+          ],
+        })
+        .execute();
+    });
 
     const updated = await this.organisations.findOne({ where: { id: organisation.id } });
     if (!updated) throw new NotFoundException('Organisation profile not found');
@@ -387,7 +466,7 @@ export class OrganisationsService {
 
     // 3. Update the request status
     membership.status = status;
-    membership.decidedBy = { id: userId } as any;
+    membership.decidedBy = { id: userId } as User;
     membership.decidedAt = new Date();
 
     await this.members.save(membership);
@@ -438,14 +517,7 @@ export class OrganisationsService {
   }
 
   private async findByOwner(userId: string): Promise<Organisation | null> {
-    const membership = await this.members.findOne({
-      where: {
-        user: { id: userId },
-        role: OrganisationMemberRole.OWNER,
-        status: OrganisationMemberStatus.APPROVED,
-      },
-      relations: { organisation: true },
-    });
+    const membership = await this.organisationAccess.findApprovedOwnerMembership(userId);
     return membership?.organisation ?? null;
   }
 
@@ -481,7 +553,10 @@ export class OrganisationsService {
       logoUrl: organisation.logo_url ?? null,
       registrationType: organisation.registration_type ?? null,
       registrationId: organisation.registration_id ?? null,
-      verificationDocUrl: organisation.verification_doc_url ?? null,
+      verificationDocUrl: this.publicLegacyDocumentReference(
+        organisation.verification_doc_url,
+      ),
+      hasVerificationDocument: Boolean(organisation.verification_doc_url),
       verificationStatus: organisation.verification_status,
       ratingAvg: organisation.rating_avg,
       reviewCount: await this.reviews.count({ where: { given_to: { id: userId } } }),
@@ -506,5 +581,10 @@ export class OrganisationsService {
     if (typeof error !== 'object' || error === null) return false;
     const queryError = error as { code?: string; driverError?: { code?: string } };
     return queryError.code === '23505' || queryError.driverError?.code === '23505';
+  }
+
+  private publicLegacyDocumentReference(value: string | null | undefined): string | null {
+    if (!value || value.startsWith('verification-documents/')) return null;
+    return value;
   }
 }
