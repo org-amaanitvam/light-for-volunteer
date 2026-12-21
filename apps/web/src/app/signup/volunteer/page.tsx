@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState,useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +10,7 @@ import {
   Phone,
   MapPin,
   ArrowRight,
+   Building2,
   ShieldCheck,
   AlertCircle,
   Eye,
@@ -17,12 +18,19 @@ import {
   Award,
   Clock,
   Sparkles,
+  
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/auth-context";
-import { sanitizeRedirect } from "@/lib/utils";
+
+import CompanyPicker, {
+  type Organisation,
+} from "@/components/volunteer/company-picker";
+
+
+
 
 export default function VolunteerSignupPage() {
   const router = useRouter();
@@ -35,13 +43,78 @@ export default function VolunteerSignupPage() {
   const [city, setCity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [signupCompleted, setSignupCompleted] = useState(false);
+  const [step, setStep] = useState<"organisation" | "signup">("organisation");
+
+const [selectedOrganisation, setSelectedOrganisation] =
+  useState<Organisation | null>(null);
+
+
+  const [organisations, setOrganisations] = useState<Organisation[]>([]);
+const [organisationsLoading, setOrganisationsLoading] = useState(true);
+const [organisationsError, setOrganisationsError] = useState<string | null>(null);
+
+
+  const [termsAccepted, setTermsAccepted] = useState(false);
+const [privacyAccepted, setPrivacyAccepted] = useState(false);
+
+
+
+useEffect(() => {
+  let isMounted = true;
+
+  const fetchOrganisations = async () => {
+    try {
+      setOrganisationsLoading(true);
+      setOrganisationsError(null);
+
+      const response = await api.getPublicOrganisations();
+
+      if (isMounted) {
+        const mappedOrganisations: Organisation[] = response.map((org) => ({
+          id: org.id,
+          name: org.orgName,
+          description: org.about || "No description available.",
+        }));
+
+        setOrganisations(mappedOrganisations);
+      }
+    } catch (err: unknown) {
+      if (isMounted) {
+        setOrganisationsError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load organisations. Please try again.",
+        );
+      }
+    } finally {
+      if (isMounted) {
+        setOrganisationsLoading(false);
+      }
+    }
+  };
+
+  fetchOrganisations();
+
+  return () => {
+    isMounted = false;
+  };
+}, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  e.preventDefault();
+  setError(null);
 
-    try {
+  if (!selectedOrganisation) {
+    setError("Please select an organisation first.");
+    return;
+  }
+
+  setLoading(true);
+
+  try {
+    // Step 1: Create volunteer account only if not already created.
+    if (!signupCompleted) {
       const res = await api.signup({
         name: name.trim(),
         email,
@@ -50,24 +123,58 @@ export default function VolunteerSignupPage() {
         phone: phone.trim() || undefined,
         city: city.trim() || undefined,
       });
-      setUser(res.user);
-      const requestedNext = new URLSearchParams(window.location.search).get("next");
-      const sanitized = sanitizeRedirect(requestedNext);
-      const next = sanitized || "/volunteer/dashboard";
-      router.push(next);
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Failed to create volunteer account. Please verify all fields and try again.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
+      setUser(res.user);
+      setSignupCompleted(true);
+    }
+
+    // Step 2: Send membership request to selected organisation.
+    await api.requestMembership(selectedOrganisation.id);
+
+    // Step 3: Open pending approval page.
+    router.push("/signup/volunteer/pending-approval");
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      setError(err.message);
+    } else {
+      setError(
+        "Something went wrong. Please try again.",
+      );
+    }
+  } finally {
+    setLoading(false);
+  }
+};
   return (
-    <div className="min-h-[85vh] bg-transparent py-10 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+  <>
+    {step === "organisation" ? (
+  organisationsLoading ? (
+    <div className="min-h-[70vh] flex items-center justify-center">
+      <p className="text-sm text-[#475569]">
+        Loading verified organisations...
+      </p>
+    </div>
+  ) : organisationsError ? (
+    <div className="min-h-[70vh] flex flex-col items-center justify-center gap-4">
+      <p className="text-sm text-red-600">{organisationsError}</p>
+      <Button
+        onClick={() => window.location.reload()}
+        variant="default"
+      >
+        Try Again
+      </Button>
+    </div>
+  ) : (
+    <CompanyPicker
+      organisations={organisations}
+      onContinue={(organisation) => {
+        setSelectedOrganisation(organisation);
+        setStep("signup");
+      }}
+    />
+  )
+) : (
+      <div className="min-h-[85vh] bg-transparent py-10 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
       <div className="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Volunteer Dossier Column */}
         <div className="lg:col-span-5 bg-[#0C4A6E] rounded-3xl p-7 sm:p-9 text-white flex flex-col justify-between shadow-[0_12px_32px_rgba(12,74,110,0.15)] relative overflow-hidden">
@@ -150,6 +257,33 @@ export default function VolunteerSignupPage() {
                 Individual Member
               </span>
             </div>
+              
+                          {selectedOrganisation && (
+              <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#DBEAFE]">
+                    <Building2 className="h-5 w-5 text-[#0369A1]" />
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-[#64748B]">
+                      Selected Organisation
+                    </p>
+                    <p className="text-sm font-semibold text-[#0F2A43]">
+                      {selectedOrganisation.name}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setStep("organisation")}
+                  className="text-xs font-semibold text-[#0369A1] hover:underline"
+                >
+                  Change
+                </button>
+              </div>
+            )}
 
             {error && (
               <div
@@ -285,13 +419,49 @@ export default function VolunteerSignupPage() {
                 </div>
               </div>
 
+
+              <div className="space-y-3 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] p-4">
+  <label className="flex items-start gap-3 cursor-pointer">
+    <input
+      type="checkbox"
+      checked={termsAccepted}
+      onChange={(e) => setTermsAccepted(e.target.checked)}
+      className="mt-1 h-4 w-4 accent-[#0369A1]"
+    />
+    <span className="text-xs text-[#334155]">
+      I agree to the Terms & Conditions.
+      <span className="text-red-500"> *</span>
+    </span>
+  </label>
+
+  <label className="flex items-start gap-3 cursor-pointer">
+    <input
+      type="checkbox"
+      checked={privacyAccepted}
+      onChange={(e) => setPrivacyAccepted(e.target.checked)}
+      className="mt-1 h-4 w-4 accent-[#0369A1]"
+    />
+    <span className="text-xs text-[#334155]">
+      I agree to the Privacy Policy.
+      <span className="text-red-500"> *</span>
+    </span>
+  </label>
+</div>
+
+
               <Button
                 type="submit"
-                disabled={loading}
+                disabled={loading || !termsAccepted || !privacyAccepted}
                 variant="default"
                 className="w-full mt-2 h-11 text-sm font-semibold tracking-wide"
               >
-                {loading ? "Creating Volunteer Account..." : "Complete Volunteer Registration"}
+               {loading
+  ? signupCompleted
+    ? "Sending Membership Request..."
+    : "Creating Volunteer Account..."
+  : signupCompleted
+    ? "Retry Membership Request"
+    : "Complete Volunteer Registration"}
                 <ArrowRight className="w-4 h-4 ml-1.5" />
               </Button>
             </form>
@@ -331,5 +501,7 @@ export default function VolunteerSignupPage() {
         </div>
       </div>
     </div>
+    )}
+  </>
   );
 }
