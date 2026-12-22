@@ -34,6 +34,16 @@ export class OpportunitySubscriber implements EntitySubscriberInterface<Opportun
     return Opportunity;
   }
 
+  beforeInsert(event: InsertEvent<Opportunity>): void {
+    if (event.entity.status === OpportunityStatus.LIVE) event.entity.published_at = new Date();
+  }
+
+  beforeUpdate(event: UpdateEvent<Opportunity>): void {
+    if (event.entity?.status === OpportunityStatus.LIVE && event.databaseEntity?.status !== OpportunityStatus.LIVE) {
+      event.entity.published_at = new Date();
+    }
+  }
+
   async afterInsert(event: InsertEvent<Opportunity>): Promise<void> {
     if (event.entity?.status === OpportunityStatus.LIVE) {
       await this.searchService.syncOpportunity(event.entity);

@@ -31,6 +31,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { HealthController } from './modules/health/health.controller';
 import { CertificatesModule } from './modules/certificates/certificates.module';
 import { MentorsModule } from './modules/mentors/mentors.module';
+import { EngagementModule } from './modules/engagement/engagement.module';
 import { OtpModule } from './modules/otp/otp.module';
 
 /**
@@ -73,7 +74,8 @@ import { OtpModule } from './modules/otp/otp.module';
     CertificatesModule,
     MentorsModule,
     ReportsModule,
-    OtpModule
+    OtpModule,
+    EngagementModule,
   ],
   controllers: [HealthController],
   providers: [
