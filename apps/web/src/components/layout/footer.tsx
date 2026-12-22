@@ -244,20 +244,20 @@ export function Footer() {
               <li className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-[#0369a1] shrink-0" />
                 <a
-                  href="mailto:lightofvolunteer@gmail.com"
+                  href="mailto:admin@lightforvolunteer.org"
                   className="hover:text-[#0369a1] transition-colors break-all"
                 >
-                  lightofvolunteer@gmail.com
+                  admin@lightforvolunteer.org
                 </a>
               </li>
 
               <li className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-[#0369a1] shrink-0" />
                 <a
-                  href="tel:+919891757935"
+                  href="tel:+919315829752"
                   className="hover:text-[#0369a1] transition-colors"
                 >
-                  +91 98917 57935
+                  +91 93158 29752
                 </a>
               </li>
             </ul>
