@@ -17,6 +17,7 @@ import {
   ChevronRight,
   HelpCircle,
 } from "lucide-react";
+import { API_BASE_URL } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -112,6 +113,7 @@ export default function OrganisationSignupPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
 
   const requiredDocs = form.type ? REQUIRED_DOCUMENTS[form.type] : [];
@@ -164,6 +166,7 @@ export default function OrganisationSignupPage() {
     if (currentStep === "otp") {
       if (!otpSent) newErrors.otp = "OTP has not been sent yet";
       else if (!otpCode || otpCode.length !== 6) newErrors.otp = "Please enter the 6-digit OTP";
+      else if (!otpVerified) newErrors.otp = "Please verify the OTP before continuing";
     }
 
     if (currentStep === "consent") {
@@ -172,7 +175,7 @@ export default function OrganisationSignupPage() {
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [form, requiredDocs, otpCode, otpSent, consentChecked]);
+  }, [form, requiredDocs, otpCode, otpSent, otpVerified, consentChecked]);
 
   // -------------------------------------------------------------------------
   // Handlers
@@ -181,6 +184,11 @@ export default function OrganisationSignupPage() {
   const handleInputChange = (key: keyof OrganisationFormData, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: "" }));
+    if (key === "email") {
+      setOtpCode("");
+      setOtpSent(false);
+      setOtpVerified(false);
+    }
   };
 
   const handleFileChange = (key: string, file: File | null) => {
@@ -217,17 +225,67 @@ export default function OrganisationSignupPage() {
     setLoading(true);
     setSubmitError(null);
     try {
-      // Call backend OTP send endpoint (to be implemented by backend team)
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/auth/send-otp`, {
+      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
+      const res = await fetch(`${API_BASE_URL}/otp/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.email, purpose: "organisation_signup" }),
+        body: JSON.stringify({ email: form.email, purpose: "registration" }),
       });
-      if (!res.ok) throw new Error("Failed to send OTP");
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof errorData.message === "string"
+            ? errorData.message
+            : "Failed to send OTP",
+        );
+      }
+      setOtpCode("");
+      setOtpVerified(false);
       setOtpSent(true);
       setStep("otp");
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Failed to send OTP. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyOtp = async () => {
+    if (otpVerified) {
+      setStep("consent");
+      return;
+    }
+    if (!otpCode || otpCode.length !== 6) {
+      setErrors((prev) => ({ ...prev, otp: "Please enter the 6-digit OTP" }));
+      return;
+    }
+
+    setLoading(true);
+    setSubmitError(null);
+    try {
+      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
+      const res = await fetch(`${API_BASE_URL}/otp/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.email,
+          code: otpCode,
+          purpose: "registration",
+        }),
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof errorData.message === "string"
+            ? errorData.message
+            : "Failed to verify OTP",
+        );
+      }
+      setOtpVerified(true);
+      setErrors((prev) => ({ ...prev, otp: "" }));
+      setStep("consent");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to verify OTP. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -240,7 +298,8 @@ export default function OrganisationSignupPage() {
     setLoading(true);
     setSubmitError(null);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/auth/signup`, {
+      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
+      const res = await fetch(`${API_BASE_URL}/auth/signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -736,7 +795,10 @@ export default function OrganisationSignupPage() {
           <div className="space-y-4">
             <OTPInput
               value={otpCode}
-              onChange={setOtpCode}
+              onChange={(value) => {
+                setOtpCode(value);
+                setOtpVerified(false);
+              }}
             />
             {submitError && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
@@ -768,14 +830,8 @@ export default function OrganisationSignupPage() {
             <Button
               type="button"
               variant="gradient"
-              onClick={() => {
-                if (!otpCode || otpCode.length !== 6) {
-                  setErrors((prev) => ({ ...prev, otp: "Please enter the 6-digit OTP" }));
-                  return;
-                }
-                setErrors((prev) => ({ ...prev, otp: "" }));
-                goToNextStep();
-              }}
+              onClick={verifyOtp}
+              loading={loading}
               className="text-sm"
             >
               Next <ArrowRight className="w-4 h-4 ml-1.5" />
