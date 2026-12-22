@@ -2,6 +2,7 @@ import { Column, Entity, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { VerificationStatus } from '../enums/verification-status.enum';
 import { Opportunity } from './opportunity.entity';
 import { OrganisationMember } from './organisation-member.entity';
+import { OrganisationDocument } from './organisation-document.entity';
 
 @Entity('organisations')
 export class Organisation {
@@ -16,6 +17,9 @@ export class Organisation {
 
   @Column({ nullable: true })
   website: string;
+
+  @Column({ name: 'logo_url', type: 'varchar', nullable: true })
+  logo_url: string | null;
 
   @Column({ nullable: true })
   registration_type: string;
@@ -37,4 +41,7 @@ export class Organisation {
 
   @OneToMany(() => Opportunity, opportunity => opportunity.organisation)
   opportunities: Opportunity[];
+
+  @OneToMany(() => OrganisationDocument, (document) => document.organisation)
+  documents: OrganisationDocument[];
 }

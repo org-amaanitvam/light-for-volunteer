@@ -14,6 +14,8 @@ import { Organisation } from '../../database/entities/organisation.entity';
 import { OrganisationMember } from '../../database/entities/organisation-member.entity';
 import { OrganisationMemberRole } from '../../database/enums/organisation-member-role.enum';
 import { OrganisationMemberStatus } from '../../database/enums/organisation-member-status.enum';
+import { renderSummaryPdf } from '../../common/pdf/render-summary-pdf';
+import { ApplicationStatus } from '../../database/enums/application-status.enum';
 import { Application } from '../../database/entities/application.entity';
 import { User } from '../users/entities/user.entity';
 import { OpportunityStatus } from '../../database/enums/opportunity-status.enum';
@@ -128,6 +130,9 @@ export class OpportunitiesService {
 
     const skills = this.normalizeSkills(dto.skillsRequired || dto.skills_required);
     const locationType = dto.locationType || dto.location_type || LocationType.REMOTE;
+    if (dto.microTask && locationType !== LocationType.REMOTE) {
+      throw new BadRequestException('Micro-volunteering tasks must be remote');
+    }
     const pointsReward = dto.pointsReward ?? dto.points_reward ?? 0;
     const openings = dto.openings ?? 1;
     const studentFriendly = dto.student_friendly ?? dto.studentFriendly ?? false;
@@ -148,7 +153,8 @@ export class OpportunitiesService {
       skills_required: skills,
       location_type: locationType,
       city: dto.city?.trim() || null,
-      duration: dto.duration?.trim() || 'Flexible',
+      micro_task: dto.microTask ?? false,
+      duration: dto.microTask ? '1 hour' : dto.duration?.trim() || 'Flexible',
       points_reward: pointsReward,
       openings,
       deadline: dto.deadline,
@@ -201,11 +207,7 @@ export class OpportunitiesService {
   }> {
     const qb = this.opportunityRepo
       .createQueryBuilder('opp')
-      .leftJoinAndSelect('opp.organisation', 'org')
-      .leftJoin('org.members', 'orgOwner', 'orgOwner.role = :ownerRole AND orgOwner.status = :approvedStatus', {
-        ownerRole: OrganisationMemberRole.OWNER,
-        approvedStatus: OrganisationMemberStatus.APPROVED,
-      });
+      .leftJoinAndSelect('opp.organisation', 'org');
 
     const searchParam = (query.search || query.q || '').trim();
     const typeParam = query.type;
@@ -227,7 +229,10 @@ export class OpportunitiesService {
         qb.andWhere('opp.status = :status', { status: requestedStatus });
       } else if (isOrganisation && currentUser) {
         // Can filter by status for own organisation listings
-        qb.andWhere('opp.status = :status AND orgOwner.user_id = :userId', {
+        qb.leftJoin('org.members', 'orgOwner', 'orgOwner.role = :ownerRole AND orgOwner.status = :approvedStatus', {
+          ownerRole: OrganisationMemberRole.OWNER,
+          approvedStatus: OrganisationMemberStatus.APPROVED,
+        }).andWhere('opp.status = :status AND orgOwner.user_id = :userId', {
           status: requestedStatus,
           userId: currentUser.sub,
         });
@@ -245,6 +250,8 @@ export class OpportunitiesService {
         }
       }
     }
+
+    if (query.microTask === 'true') qb.andWhere('opp.micro_task = true');
 
     // Filter by Organization
     if (orgIdParam) {
@@ -470,10 +477,16 @@ export class OpportunitiesService {
     }
 
     const locType = dto.locationType || dto.location_type;
+    if (dto.microTask !== undefined && dto.microTask !== opp.micro_task) {
+      throw new BadRequestException('The micro-volunteering designation is set when the drive is created');
+    }
+    if (opp.micro_task && locType !== undefined && locType !== LocationType.REMOTE) {
+      throw new BadRequestException('Micro-volunteering tasks must be remote');
+    }
     if (locType !== undefined) opp.location_type = locType;
 
     if (dto.city !== undefined) opp.city = dto.city.trim() || null;
-    if (dto.duration !== undefined) opp.duration = dto.duration.trim() || opp.duration;
+    if (dto.duration !== undefined && !opp.micro_task) opp.duration = dto.duration.trim() || opp.duration;
 
     const points = dto.pointsReward ?? dto.points_reward;
     if (points !== undefined) opp.points_reward = points;
@@ -679,6 +692,119 @@ export class OpportunitiesService {
     return this.update(id, userId, userRole, { status: newStatus });
   }
 
+  async duplicate(id: string, userId: string, role: string) {
+    const source = await this.findOpportunityWithOrg(id);
+    await this.assertOwnership(source, userId, role);
+    const draft = this.opportunityRepo.create({
+      organisation: source.organisation,
+      title: `Copy of ${source.title}`.slice(0, 255),
+      description: source.description,
+      type: source.type,
+      category: source.category,
+      skills_required: source.skills_required,
+      location_type: source.location_type,
+      city: source.city,
+      duration: source.duration,
+      points_reward: source.points_reward,
+      openings: source.openings,
+      student_friendly: source.student_friendly,
+      commitment: source.commitment,
+      micro_task: source.micro_task,
+      deadline: null,
+      status: OpportunityStatus.DRAFT,
+    });
+    return this.serializeOpportunity(await this.opportunityRepo.save(draft));
+  }
+
+  private pastVolunteerQuery(opportunity: Opportunity) {
+    return this.applicationRepo.createQueryBuilder('application')
+      .innerJoin('application.opportunity', 'past')
+      .innerJoin('application.volunteer', 'volunteer')
+      .where('past.org_id = :organisation', { organisation: opportunity.organisation.id })
+      .andWhere('past.id != :target', { target: opportunity.id })
+      .andWhere('application.status = :status', { status: ApplicationStatus.COMPLETED })
+      .andWhere('NOT EXISTS (SELECT 1 FROM applications current_application WHERE current_application.opportunity_id = :target AND current_application.volunteer_id = volunteer.id)')
+      .andWhere('NOT EXISTS (SELECT 1 FROM notifications invitation WHERE invitation.reference_type = :invitation AND invitation.reference_id = :target AND invitation.user_id = volunteer.id)', { invitation: 'drive_invitation' });
+  }
+
+  private async assertCanInvite(id: string, userId: string, role: string) {
+    const opportunity = await this.findOpportunityWithOrg(id);
+    await this.assertOwnership(opportunity, userId, role);
+    if (opportunity.status !== OpportunityStatus.LIVE || (opportunity.deadline && new Date(opportunity.deadline).toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10))) {
+      throw new BadRequestException('Re-invites are available for drives accepting applications');
+    }
+    return opportunity;
+  }
+
+  async listPastVolunteers(id: string, userId: string, role: string, page: number) {
+    const opportunity = await this.assertCanInvite(id, userId, role);
+    const pageSize = 25;
+    const rows = await this.pastVolunteerQuery(opportunity)
+      .select('volunteer.id', 'id').addSelect('volunteer.name', 'name').distinct()
+      .orderBy('volunteer.name', 'ASC').addOrderBy('volunteer.id', 'ASC')
+      .offset((page - 1) * pageSize).limit(pageSize + 1)
+      .getRawMany<{ id: string; name: string }>();
+    return { volunteers: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
+  }
+
+  async reinvite(id: string, volunteerId: string, userId: string, role: string) {
+    const opportunity = await this.assertCanInvite(id, userId, role);
+    const eligible = await this.pastVolunteerQuery(opportunity)
+      .andWhere('volunteer.id = :volunteerId', { volunteerId }).getExists();
+    if (!eligible) throw new BadRequestException('This volunteer is unavailable for an invitation');
+    if (!this.notificationsService) throw new Error('Notifications service is unavailable');
+    try {
+      await this.notificationsService.create({
+        userId: volunteerId, type: NotificationType.SYSTEM, title: 'Volunteer again',
+        body: `${opportunity.organisation.org_name} invited you to "${opportunity.title}".`,
+        referenceId: id, referenceType: 'drive_invitation',
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505') throw error;
+    }
+    return { invited: true };
+  }
+
+  async organisationImpactReport(userId: string) {
+    const membership = await this.memberRepo.findOne({
+      where: {
+        user: { id: userId }, role: OrganisationMemberRole.OWNER, status: OrganisationMemberStatus.APPROVED,
+      },
+      relations: { organisation: true },
+    });
+    if (!membership?.organisation) throw new ForbiddenException('Organisation ownership is required');
+    const org = membership.organisation;
+    const impact = await this.applicationRepo.createQueryBuilder('application')
+      .innerJoin('application.opportunity', 'drive')
+      .where('drive.org_id = :org', { org: org.id })
+      .andWhere('application.status = :status', { status: ApplicationStatus.COMPLETED })
+      .select('COUNT(DISTINCT application.volunteer_id)', 'volunteers')
+      .addSelect('COUNT(DISTINCT application.opportunity_id)', 'drives')
+      .addSelect('COALESCE(SUM(application.completed_hours) FILTER (WHERE application.verification_method IS NOT NULL), 0)', 'hours')
+      .getRawOne<{ volunteers: string; drives: string; hours: string }>();
+    return renderSummaryPdf([
+      'VOLUNTEERING IMPACT REPORT',
+      org.org_name.slice(0, 62),
+      'All-time participation',
+      `Volunteers who completed a drive: ${impact?.volunteers ?? 0}`,
+      `Drives with completed participation: ${impact?.drives ?? 0}`,
+      `Verified volunteer hours: ${impact?.hours ?? 0}`,
+      'Hours verified by QR check-in or approved micro-task submissions.',
+      `Generated on ${new Date().toISOString().slice(0, 10)}`,
+      'Light For Volunteer | Amaanitvam Foundation',
+    ]);
+  }
+
+  async publicImpact() {
+    return this.applicationRepo.createQueryBuilder('application')
+      .where('application.status = :status', { status: ApplicationStatus.COMPLETED })
+      .andWhere('application.verification_method IS NOT NULL')
+      .select('SUM(application.completed_hours)::int', 'hours')
+      .addSelect('COUNT(DISTINCT application.volunteer_id)::int', 'volunteers')
+      .addSelect('COUNT(DISTINCT application.opportunity_id)::int', 'drives')
+      .getRawOne<{ hours: number | null; volunteers: number; drives: number }>();
+  }
+
   // ---------------------------------------------------------------- helpers
 
   private async findOpportunityWithOrg(id: string): Promise<Opportunity> {
@@ -799,6 +925,7 @@ export class OpportunitiesService {
       city: opp.city,
       location: opp.city || (opp.location_type === LocationType.REMOTE ? 'Remote' : 'Various'),
       duration: opp.duration,
+      microTask: opp.micro_task,
       points_reward: opp.points_reward ?? 0,
       pointsReward: opp.points_reward ?? 0,
       openings: opp.openings ?? 1,

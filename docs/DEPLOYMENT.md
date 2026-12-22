@@ -86,6 +86,14 @@ Take a database backup before production migrations. Do not enable TypeORM schem
 
 The web production build and API production build are the deployment gates. The API tests that require external credentials or a production database should be run in the relevant deployment environment.
 
+## Weekly recommendations and WhatsApp
+
+The API checks for new matching drives on Mondays at 9 a.m. India time. Volunteers can opt into email and link or unlink WhatsApp from their dashboard. In-app recommendations and reports work independently of these delivery integrations.
+
+- For email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_USER`, and `EMAIL_PASS` on the API.
+- For WhatsApp, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_WHATSAPP_FROM` (for example, `whatsapp:+<country code and number>`). Set `TWILIO_WEBHOOK_URL` to the exact public HTTPS URL ending in `/api/engagement/whatsapp/webhook` and configure Twilio's incoming message webhook to POST to it.
+- Set `TWILIO_WHATSAPP_TEMPLATE_SID` to your approved template. Variable `{{1}}` receives the drive title and `{{2}}` receives the drive ID. Include instructions to reply `APPLY {{2}}` or `STOP`. Volunteers must send the link message from their WhatsApp number before receiving alerts or applying there.
+
 ## Render staging and production deploys
 
 `.github/workflows/ci.yml` runs for pull requests and pushes to `staging` and `main`. After CI succeeds on a push, `.github/workflows/render-deploy.yml` sends Render deploy-hook requests for the matching environment. Configure the Render services to deploy the corresponding branch and add these GitHub Actions secrets:

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { ExchangeService } from '../src/modules/auth/services/exchange.service';
 import { UsersService } from '../src/modules/users/users.service';
+import { EmailService } from '../src/modules/email/email.service';
 
 const PASSWORD = 'Sup3rSecret!pass';
 const rand = () => Math.random().toString(36).slice(2, 10);
@@ -17,28 +18,114 @@ describe('Auth & RBAC (e2e)', () => {
   let server: ReturnType<INestApplication['getHttpServer']>;
   let users: UsersService;
   let exchange: ExchangeService;
+  let testOtp: {
+  get: () => string | undefined;
+  reset: () => void;
+};
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('api');
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
-    );
-    await app.init();
-    server = app.getHttpServer();
-    users = app.get(UsersService);
-    exchange = app.get(ExchangeService);
+  let capturedOtp: string | undefined;
+
+  const moduleBuilder = Test.createTestingModule({
+    imports: [AppModule],
   });
+
+  moduleBuilder.overrideProvider(EmailService).useValue({
+    sendEmail: async (params: { text: string }) => {
+      const match = params.text.match(/\b\d{6}\b/);
+
+      if (!match) {
+        throw new Error('OTP not found in test email');
+      }
+
+      capturedOtp = match[0];
+    },
+  });
+
+  const moduleRef = await moduleBuilder.compile();
+
+  app = moduleRef.createNestApplication();
+  app.getHttpAdapter().getInstance().set('trust proxy', true);
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
+
+  await app.init();
+
+  server = app.getHttpServer();
+  users = app.get(UsersService);
+  exchange = app.get(ExchangeService);
+
+  // Store the captured OTP for E2E registration tests.
+  testOtp = {
+    get: () => capturedOtp,
+    reset: () => {
+      capturedOtp = undefined;
+    },
+  };
+});
 
   afterAll(async () => {
     await app?.close();
   });
 
-  const signup = (label: string, extra: Record<string, unknown> = {}) =>
-    request(server)
-      .post('/api/auth/signup')
-      .send({ name: 'E2E User', email: uniqueEmail(label), password: PASSWORD, ...extra });
+  let testIpCounter = 1;
+
+const verifyRegistrationOtp = async (email: string) => {
+  testOtp.reset();
+
+  const testIp = `10.0.0.${testIpCounter++}`;
+
+  await request(server)
+    .post('/api/otp/send')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      purpose: 'registration',
+    })
+    .expect(200);
+
+  const code = testOtp.get();
+
+  if (!code) {
+    throw new Error('Test OTP was not captured');
+  }
+
+  await request(server)
+    .post('/api/otp/verify')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      code,
+      purpose: 'registration',
+    })
+    .expect(200);
+};
+
+  const signup = async (
+  label: string,
+  extra: Record<string, unknown> = {},
+  expectedStatus = 201,
+) => {
+  const email = uniqueEmail(label);
+
+  await verifyRegistrationOtp(email);
+
+  return request(server)
+    .post('/api/auth/signup')
+    .send({
+      name: 'E2E User',
+      email,
+      password: PASSWORD,
+      ...extra,
+    })
+    .expect(expectedStatus);
+};
 
   const login = (email: string) =>
     request(server).post('/api/auth/login').send({ email, password: PASSWORD });
@@ -46,6 +133,7 @@ describe('Auth & RBAC (e2e)', () => {
   describe('POST /api/auth/signup', () => {
     it('creates a volunteer and returns a token pair + sanitized user', async () => {
       const email = uniqueEmail('signup');
+      await verifyRegistrationOtp(email);
       const res = await request(server)
         .post('/api/auth/signup')
         .send({ name: 'E2E Volunteer', email, password: PASSWORD })
@@ -60,25 +148,34 @@ describe('Auth & RBAC (e2e)', () => {
     });
 
     it('accepts an explicit self-assignable role', async () => {
-      const res = await signup('org', { role: 'organisation' }).expect(201);
+      const res = await signup('org', { role: 'organisation' });
       expect(res.body.user.role).toBe('organisation');
     });
 
     it('rejects duplicate email with 409', async () => {
-      const email = uniqueEmail('dupe');
-      await request(server)
-        .post('/api/auth/signup')
-        .send({ name: 'Alice', email, password: PASSWORD })
-        .expect(201);
-      const res = await request(server)
-        .post('/api/auth/signup')
-        .send({ name: 'Bob', email, password: PASSWORD })
-        .expect(409);
-      expect(res.body.message).toMatch(/already exists/i);
-    });
+      const email = uniqueEmail('duplicate');
+
+  // First signup: OTP verify karke account create karo
+  await verifyRegistrationOtp(email);
+
+  await request(server)
+    .post('/api/auth/signup')
+    .send({ name: 'Bob', email, password: PASSWORD })
+    .expect(201);
+
+  // Second signup: fresh OTP verify karo
+  await verifyRegistrationOtp(email);
+
+  const res = await request(server)
+    .post('/api/auth/signup')
+    .send({ name: 'Bob', email, password: PASSWORD })
+    .expect(409);
+
+  expect(res.body.message).toMatch(/already exists/i);
+});
 
     it('rejects admin self-signup with 403', async () => {
-      const res = await signup('evil', { role: 'admin' }).expect(403);
+      const res = await signup('evil', { role: 'admin' }, 403);
       expect(res.body.message).toMatch(/internally/i);
     });
 
@@ -93,6 +190,7 @@ describe('Auth & RBAC (e2e)', () => {
   describe('POST /api/auth/login', () => {
     it('logs in with correct credentials', async () => {
       const email = uniqueEmail('login');
+      await verifyRegistrationOtp(email);
       await request(server)
         .post('/api/auth/signup')
         .send({ name: 'Leo', email, password: PASSWORD })
@@ -104,6 +202,7 @@ describe('Auth & RBAC (e2e)', () => {
 
     it('rejects wrong password with 401', async () => {
       const email = uniqueEmail('badpw');
+      await verifyRegistrationOtp(email);
       await request(server)
         .post('/api/auth/signup')
         .send({ name: 'Bob', email, password: PASSWORD })
@@ -128,6 +227,7 @@ describe('Auth & RBAC (e2e)', () => {
 
     it('200 with a bearer token, returning the profile', async () => {
       const email = uniqueEmail('me');
+      await verifyRegistrationOtp(email);
       const created = await request(server)
         .post('/api/auth/signup')
         .send({ name: 'Me User', email, password: PASSWORD })
@@ -151,6 +251,7 @@ describe('Auth & RBAC (e2e)', () => {
   describe('refresh rotation, grace replay and reuse detection', () => {
     it('rotates, returns the same pair within grace, and revokes ALL sessions on stale replay', async () => {
       const email = uniqueEmail('rotate');
+      await verifyRegistrationOtp(email);
       const sessionA = await request(server)
         .post('/api/auth/signup')
         .send({ name: 'Alice', email, password: PASSWORD })
@@ -199,6 +300,7 @@ describe('Auth & RBAC (e2e)', () => {
 
     it('rejects a tampered token without killing other sessions', async () => {
       const email = uniqueEmail('tamper');
+      await verifyRegistrationOtp(email);
       const session = await request(server)
         .post('/api/auth/signup')
         .send({ name: 'Trent', email, password: PASSWORD })
@@ -221,7 +323,7 @@ describe('Auth & RBAC (e2e)', () => {
 
   describe('POST /api/auth/logout', () => {
     it('revokes the session (204, then refresh fails)', async () => {
-      const session = await signup('logout').expect(201);
+      const session = await signup('logout');
       await request(server)
         .post('/api/auth/logout')
         .send({ refreshToken: session.body.refreshToken })
@@ -245,7 +347,7 @@ describe('Auth & RBAC (e2e)', () => {
     let adminToken: string;
 
     beforeAll(async () => {
-      const volunteer = await signup('rbac-vol').expect(201);
+      const volunteer = await signup('rbac-vol');
       volunteerToken = volunteer.body.accessToken;
 
       const adminEmail = uniqueEmail('rbac-admin');

@@ -11,14 +11,30 @@ export class OtpController {
   @Public()
   @Post('send')
   @HttpCode(HttpStatus.OK)
-  async sendOtp(@Body() dto: SendOtpDto) {
-    return this.otpService.sendOtp(dto);
+  async sendOtp(
+    @Body() dto: SendOtpDto,
+    @Req() request: Request,
+  ) {
+    const ip =
+      request.ip ||
+      request.socket.remoteAddress ||
+      'unknown';
+
+    return this.otpService.sendOtp(dto, ip);
   }
 
   @Public()
   @Post('verify')
   @HttpCode(HttpStatus.OK)
-  async verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.otpService.verifyOtp(dto);
+  async verifyOtp(
+    @Body() dto: VerifyOtpDto,
+    @Req() request: Request,
+  ) {
+    const ip =
+      request.ip ||
+      request.socket.remoteAddress ||
+      'unknown';
+
+    return this.otpService.verifyOtp(dto, ip);
   }
 }

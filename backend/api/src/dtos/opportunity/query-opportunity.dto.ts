@@ -6,6 +6,10 @@ import { OpportunityStatus } from '../../database/enums/opportunity-status.enum'
 
 export class QueryOpportunityDto {
   @IsOptional()
+  @IsIn(['true'])
+  microTask?: string;
+
+  @IsOptional()
   @IsString()
   search?: string;
 
