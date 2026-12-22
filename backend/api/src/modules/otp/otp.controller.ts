@@ -1,14 +1,5 @@
-import {
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Req,
-} from '@nestjs/common';
-
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
-
 import { Public } from '../../common/decorators/public.decorator';
 import { OtpService } from './otp.service';
 import { SendOtpDto } from '../../dtos/otp/send-otp.dto';
