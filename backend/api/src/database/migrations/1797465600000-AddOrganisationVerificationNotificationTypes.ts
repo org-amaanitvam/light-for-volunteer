@@ -7,12 +7,17 @@ export class AddOrganisationVerificationNotificationTypes1797465600000
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      ALTER TYPE "notifications_type_enum"
+      ALTER TYPE "notification_type_enum"
+      ADD VALUE IF NOT EXISTS 'membership_request'
+    `);
+
+    await queryRunner.query(`
+      ALTER TYPE "notification_type_enum"
       ADD VALUE IF NOT EXISTS 'organisation_verified'
     `);
 
     await queryRunner.query(`
-      ALTER TYPE "notifications_type_enum"
+      ALTER TYPE "notification_type_enum"
       ADD VALUE IF NOT EXISTS 'organisation_rejected'
     `);
   }
