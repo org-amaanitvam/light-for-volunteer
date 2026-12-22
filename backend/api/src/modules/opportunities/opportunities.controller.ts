@@ -49,7 +49,7 @@ export class OpportunitiesController {
   @ApiOperation({ summary: 'List all opportunities posted by the current organisation with metrics' })
   @Get('mine')
   findMine(@CurrentUser() user: JwtAccessPayload) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.findMine(userId);
   }
 
@@ -58,7 +58,7 @@ export class OpportunitiesController {
   @ApiOperation({ summary: 'Alias for /opportunities/mine' })
   @Get('my')
   findMy(@CurrentUser() user: JwtAccessPayload) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.findMine(userId);
   }
 
@@ -132,7 +132,7 @@ export class OpportunitiesController {
     @CurrentUser() user: JwtAccessPayload,
     @Body() dto: CreateOpportunityDto,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.create(userId, user.role, dto);
   }
 
@@ -145,7 +145,7 @@ export class OpportunitiesController {
     @CurrentUser() user: JwtAccessPayload,
     @Body() dto: UpdateOpportunityDto,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.update(id, userId, user.role, dto);
   }
 
@@ -157,7 +157,7 @@ export class OpportunitiesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtAccessPayload,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.remove(id, userId, user.role);
   }
 
@@ -171,7 +171,7 @@ export class OpportunitiesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtAccessPayload,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.submitForReview(id, userId, user.role);
   }
 
@@ -183,7 +183,7 @@ export class OpportunitiesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtAccessPayload,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.submitForReview(id, userId, user.role);
   }
 
@@ -195,7 +195,7 @@ export class OpportunitiesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtAccessPayload,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.close(id, userId, user.role);
   }
 
@@ -207,7 +207,7 @@ export class OpportunitiesController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtAccessPayload,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.reopen(id, userId, user.role);
   }
 
@@ -220,7 +220,7 @@ export class OpportunitiesController {
     @CurrentUser() user: JwtAccessPayload,
     @Body('status') status: OpportunityStatus,
   ) {
-    const userId = user?.sub || (user as any)?.id;
+    const userId = user.sub;
     return this.service.updateStatus(id, userId, user.role, status);
   }
 }

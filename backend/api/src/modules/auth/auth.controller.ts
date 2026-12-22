@@ -8,6 +8,8 @@ import {
   Req,
   Res,
   UseGuards,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -22,6 +24,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { SignupDto } from './dto/signup.dto';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
+import { OtpService } from '../otp/otp.service';
 import type {
   JwtAccessPayload,
   JwtRefreshPayload,
@@ -47,6 +50,8 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly exchangeCodes: ExchangeService,
     private readonly config: ConfigService,
+    @Inject(forwardRef(() => OtpService))
+    private readonly otpService: OtpService,
   ) {}
 
   @Public()
@@ -54,9 +59,11 @@ export class AuthController {
   @Throttle(authThrottle)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Local registration (volunteer | organisation | mentor)' })
-  signup(@Body() dto: SignupDto) {
-    return this.auth.signup(dto);
-  }
+  async signup(@Body() dto: SignupDto) {
+  await this.otpService.consumeVerifiedOtp(dto.email, 'registration');
+
+  return this.auth.signup(dto);
+}
 
   @Public()
   @Post('login')

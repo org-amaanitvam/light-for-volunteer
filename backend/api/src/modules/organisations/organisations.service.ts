@@ -23,6 +23,7 @@ import { StorageService } from '../storage/storage.service';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/enums/notification-type.enum';
+import { OtpService } from '../otp/otp.service';
 
 type OrganisationOwnerResponse = {
   id: string;
@@ -69,21 +70,29 @@ type OrganisationChanges = {
 @Injectable()
 export class OrganisationsService {
   constructor(
-    @InjectRepository(Organisation)
-    private readonly organisations: Repository<Organisation>,
-    @InjectRepository(OrganisationMember)
-    private readonly members: Repository<OrganisationMember>,
-    @InjectRepository(Review)
-    private readonly reviews: Repository<Review>,
-    @InjectRepository(OrganisationDocument)
-    private readonly organisationDocuments: Repository<OrganisationDocument>,
-    private readonly organisationDocumentsService: OrganisationDocumentsService,
-    private readonly dataSource: DataSource,
-    private readonly organisationAccess: OrganisationAccessService,
-    private readonly storage: StorageService,
+  @InjectRepository(Organisation)
+  private readonly organisations: Repository<Organisation>,
 
-    private readonly notificationsService: NotificationsService,
-  ) {}
+  @InjectRepository(OrganisationMember)
+  private readonly members: Repository<OrganisationMember>,
+
+  @InjectRepository(Review)
+  private readonly reviews: Repository<Review>,
+
+  @InjectRepository(User)
+  private readonly users: Repository<User>,
+
+  @InjectRepository(OrganisationDocument)
+  private readonly organisationDocuments: Repository<OrganisationDocument>,
+
+  private readonly organisationDocumentsService: OrganisationDocumentsService,
+  private readonly dataSource: DataSource,
+  private readonly organisationAccess: OrganisationAccessService,
+  private readonly storage: StorageService,
+
+  private readonly notificationsService: NotificationsService,
+  private readonly otpService: OtpService,
+) {}
 
   async create(
     userId: string,
@@ -319,6 +328,22 @@ export class OrganisationsService {
     organisationId: string,
     userId: string,
   ) {
+    const user = await this.users.findOne({
+  where: { id: userId },
+  select: {
+  id: true,
+  email: true,
+},
+});
+
+if (!user) {
+  throw new NotFoundException('User not found');
+}
+
+await this.otpService.consumeVerifiedOtp(
+  user.email,
+  'registration',
+);
     // 1. Check whether the organisation exists and is verified
     const organisation = await this.organisations.findOne({
       where: {
@@ -342,7 +367,10 @@ export class OrganisationsService {
     if (existingMembership) {
       throw new ConflictException('Membership already exists');
     }
-
+    await this.otpService.consumeVerifiedOtp(
+     user.email,
+    'registration',
+    );
     // 3. Create a pending membership request
     const membership = this.members.create({
       organisation,

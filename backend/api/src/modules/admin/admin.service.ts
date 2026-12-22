@@ -27,6 +27,8 @@ import { OrganisationMemberStatus } from '../../database/enums/organisation-memb
 import { organisationApprovedTemplate } from '../email/templetes/organisation-approved.template';
 import { organisationRejectedTemplate } from '../email/templetes/organisation-rejected.template';
 import { organisationInformationRequestedTemplate } from '../email/templetes/organisation-information-requested.template';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../../database/enums/notification-type.enum';
 
 type OrganisationReviewAction =
   | 'approve'
@@ -62,6 +64,8 @@ export class AdminService {
     private readonly organisationDocumentsService: OrganisationDocumentsService,
 
     private readonly emailService: EmailService,
+
+    private readonly notificationsService: NotificationsService,
   ) { }
 
   //Implementation for Organisation Pending/Verification Service
@@ -752,8 +756,39 @@ export class AdminService {
         },
         organisationName: organisation.org_name,
         recipientEmail: owner?.user?.email ?? null,
+        ownerUserId: owner?.user?.id ?? null,
       };
     });
+    // Send in-app notification after transaction commits.
+if (
+  result.ownerUserId &&
+  (action === 'approve' || action === 'reject')
+) {
+  try {
+    await this.notificationsService.create({
+      userId: result.ownerUserId,
+      type:
+        action === 'approve'
+          ? NotificationType.ORGANISATION_VERIFIED
+          : NotificationType.ORGANISATION_REJECTED,
+      title:
+        action === 'approve'
+          ? 'Organisation verified'
+          : 'Organisation verification rejected',
+      body:
+        action === 'approve'
+          ? `Your organisation "${result.organisationName}" has been verified successfully.`
+          : `Your organisation "${result.organisationName}" verification was rejected. Reason: ${reason}`,
+      referenceId: organisationId,
+      referenceType: 'organisation',
+    });
+  } catch (error) {
+    this.logger.error(
+      `Organisation in-app notification failed for ${organisationId}`,
+      error instanceof Error ? error.stack : String(error),
+    );
+  }
+}
 
     // Step 2: Send email only after transaction commits.
     if (!result.recipientEmail) {

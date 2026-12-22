@@ -122,12 +122,17 @@ export class ApplicationsService {
         ...this.serialize(saved),
         opportunity_id: opportunity.id,
       };
-    } catch (err: any) {
-      if (err?.code === '23505') {
-        throw new ConflictException('You have already applied to this opportunity');
-      }
-      throw err;
-    }
+    }  catch (err: unknown) {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    err.code === '23505'
+  ) {
+    throw new ConflictException('You have already applied to this opportunity');
+  }
+  throw err;
+}
   }
 
   async findMine(volunteerId: string) {
@@ -321,7 +326,7 @@ export class ApplicationsService {
           .createQueryBuilder()
           .insert()
           .into(VolunteerProfile)
-          .values({ user: { id: volunteerId } as any })
+          .values({ user: { id: volunteerId } })
           .orIgnore()
           .execute();
         await this.gamificationService.awardPoints(

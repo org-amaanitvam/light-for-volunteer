@@ -14,25 +14,27 @@ import { Application } from '../../database/entities/application.entity';
 import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
 import { OrganisationDocumentsModule } from '../organisations/organisation-documents.module';
 import { EmailModule } from '../email/email.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      Organisation,
-      OrganisationMember,
-      Opportunity,
-      Report,
-      Review,
-      Message,
-      AuditLog,
-      Application,
-      OrganisationDocument,
-    ]),
-    StorageModule,
-    OrganisationDocumentsModule,
-    EmailModule,
-  ],
-  controllers: [AdminController],
-  providers: [AdminService],
+ imports: [
+  TypeOrmModule.forFeature([
+    Organisation,
+    OrganisationMember,
+    Opportunity,
+    Report,
+    Review,
+    Message,
+    AuditLog,
+    Application,
+    OrganisationDocument,
+  ]),
+  StorageModule,
+  OrganisationDocumentsModule,
+  EmailModule,
+  NotificationsModule,
+],
+ controllers: [AdminController],
+ providers: [AdminService],
 })
 export class AdminModule {}

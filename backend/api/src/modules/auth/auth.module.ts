@@ -14,6 +14,8 @@ import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { ExchangeService } from './services/exchange.service';
 import { FallbackSessionStore } from './services/fallback-session.store';
+import { forwardRef } from '@nestjs/common';
+import { OtpModule } from '../otp/otp.module';
 import {
   PostgresSessionStore,
   REDIS_CLIENT,
@@ -97,7 +99,11 @@ class RedisLifecycle implements OnModuleDestroy {
  * modules can use `@UseGuards(JwtAuthGuard, RolesGuard)` and `@Roles(...)`.
  */
 @Module({
-  imports: [UsersModule, JwtModule.register({ global: true })],
+  imports: [
+  UsersModule,
+  JwtModule.register({ global: true }),
+  forwardRef(() => OtpModule),
+],
   controllers: [AuthController],
   providers: [
     redisClientProvider,
@@ -117,6 +123,6 @@ class RedisLifecycle implements OnModuleDestroy {
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [AuthService, SESSION_STORE, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard],
+  exports: [AuthService, SESSION_STORE, REDIS_CLIENT, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

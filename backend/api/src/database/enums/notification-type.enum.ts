@@ -7,4 +7,6 @@ export enum NotificationType {
   OPPORTUNITY_STATUS = 'opportunity_status',
   MEMBERSHIP_REQUEST = 'membership_request',
   SYSTEM = 'system',
+  ORGANISATION_VERIFIED = 'organisation_verified',
+  ORGANISATION_REJECTED = 'organisation_rejected',
 }
