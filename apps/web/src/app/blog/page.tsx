@@ -141,7 +141,7 @@ export default function BlogPage() {
                   Download the handbook
                 </div>
                 <p className="mt-1 text-xs text-[#5a7b9d]">
-                  Choose the edition you prefer — both cover the same core content.
+                  Choose the edition you prefer.
                 </p>
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
