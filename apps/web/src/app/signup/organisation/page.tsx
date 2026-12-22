@@ -830,7 +830,7 @@ export default function OrganisationSignupPage() {
           </div>
           <p className="text-xs text-slate-500">
             For any grievances during registration or verification, contact
-            <span className="font-medium">support@amaanitvam.org</span>
+            <span className="font-medium">admin@lightforvolunteer.org</span>
           </p>
         </div>
 

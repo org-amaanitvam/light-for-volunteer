@@ -120,13 +120,6 @@ const sections = [
         <p>
           Report concerns to{" "}
           <a
-            href="mailto:contactus@amaanitvam.org"
-            className="font-medium text-blue-600 hover:underline"
-          >
-            contactus@amaanitvam.org
-          </a>{" "}
-          or{" "}
-          <a
             href="mailto:admin@lightforvolunteer.org"
             className="font-medium text-blue-600 hover:underline"
           >
@@ -253,19 +246,11 @@ export default function SafetyAndConductPage() {
             Reporting Safety Concerns
           </h2>
           <p className="mt-2 text-sm leading-7 text-slate-300">
-            Report concerns with relevant details through either of the
-            official contact channels below.
+            Report concerns with relevant details through the official
+            contact channels below.
           </p>
 
           <div className="mt-5 space-y-4">
-            <a
-              href="mailto:contactus@amaanitvam.org"
-              className="flex items-center gap-3 text-sm text-blue-200 hover:text-white"
-            >
-              <Mail size={19} />
-              contactus@amaanitvam.org
-            </a>
-
             <a
               href="mailto:admin@lightforvolunteer.org"
               className="flex items-center gap-3 text-sm text-blue-200 hover:text-white"
@@ -275,11 +260,11 @@ export default function SafetyAndConductPage() {
             </a>
 
             <a
-              href="tel:+919899923266"
+              href="tel:+919315829752"
               className="flex items-center gap-3 text-sm text-blue-200 hover:text-white"
             >
               <Phone size={19} />
-              +91 9899923266
+              +91 93158 29752
             </a>
           </div>
         </section>
