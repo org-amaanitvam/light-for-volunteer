@@ -17,7 +17,8 @@ import {
   ChevronRight,
   HelpCircle,
 } from "lucide-react";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, api } from "@/lib/api";
+import { useAuth } from "@/context/auth-context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -56,19 +57,19 @@ interface OrganisationFormData {
 
 const REQUIRED_DOCUMENTS: Record<OrganisationType, { key: string; label: string; accept: string }[]> = {
   ngo: [
-    { key: "registrationCertificate", label: "Registration Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "pan", label: "PAN Card", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "12a", label: "12A Registration", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "80g", label: "80G Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "darpanId", label: "NGO Darpan ID", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "registrationCertificate", label: "Registration Certificate", accept: ".pdf" },
+    { key: "pan", label: "PAN Card", accept: ".pdf" },
+    { key: "12a", label: "12A Registration", accept: ".pdf" },
+    { key: "80g", label: "80G Certificate", accept: ".pdf" },
+    { key: "darpanId", label: "NGO Darpan ID", accept: ".pdf" },
   ],
   company: [
-    { key: "cin", label: "CIN Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "gstOrPan", label: "GST or PAN", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "authorisationLetter", label: "Authorisation Letter", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "cin", label: "CIN Certificate", accept: ".pdf" },
+    { key: "gstOrPan", label: "GST or PAN", accept: ".pdf" },
+    { key: "authorisationLetter", label: "Authorisation Letter", accept: ".pdf" },
   ],
   institution: [
-    { key: "affiliationProof", label: "Affiliation Proof", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "affiliationProof", label: "Affiliation Proof", accept: ".pdf" },
   ],
 };
 
@@ -115,6 +116,11 @@ export default function OrganisationSignupPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
+  const { setUser } = useAuth();
+  const [signupCompleted, setSignupCompleted] = useState(false);
+  const [profileCreated, setProfileCreated] = useState(false);
+  const [logoStorageKey, setLogoStorageKey] = useState<string | undefined>();
+  const [uploadedDocumentKeys, setUploadedDocumentKeys] = useState<Record<string, string>>({});
 
   const requiredDocs = form.type ? REQUIRED_DOCUMENTS[form.type] : [];
 
@@ -292,47 +298,143 @@ export default function OrganisationSignupPage() {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateStep("consent")) return;
+  e.preventDefault();
+  if (!validateStep("consent")) return;
 
-    setLoading(true);
-    setSubmitError(null);
-    try {
-      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
-      const res = await fetch(`${API_BASE_URL}/auth/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.contactPerson,
-          email: form.email,
-          password: form.password,
-          role: "organisation",
-          phone: form.phone || undefined,
-          city: form.city || undefined,
-          orgName: form.orgName,
-          registrationType: form.registrationType,
-          registrationId: form.registrationId,
-          darpanId: form.darpanId,
-          cin: form.cin,
-          gstOrPan: form.gstOrPan,
-          affiliationProof: form.affiliationProof,
-          website: form.website || undefined,
-          about: form.about || undefined,
-        }),
-      });
+  setLoading(true);
+  setSubmitError(null);
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || "Failed to register organisation");
+  try {
+    if (!API_BASE_URL) {
+      throw new Error("The API URL is not configured.");
+    }
+
+    // 1. Create the organisation user account
+    if (!signupCompleted) {
+    const signupResult = await api.signup({
+    name: form.contactPerson,
+    email: form.email,
+    password: form.password,
+    role: "organisation",
+    phone: form.phone || undefined,
+    city: form.city || undefined,
+  });
+
+    setUser(signupResult.user);
+    setSignupCompleted(true);
+  }
+
+    // 2. Upload organisation logo
+    let logoUrl: string | undefined = logoStorageKey;
+
+    if (form.logoFile && !logoUrl) {
+    logoUrl = await api.uploadOrganisationLogo(form.logoFile);
+    setLogoStorageKey(logoUrl);
+    }
+
+    // 3. Upload verification documents
+    const documentTypeMap: Record<string, string> = {
+      registrationCertificate: "registration_certificate",
+      pan: "pan_certificate",
+      "12a": "certificate_12a",
+      "80g": "certificate_80g",
+      darpanId: "darpan_id",
+      cin: "cin_certificate",
+      gstOrPan: "gst_certificate",
+      authorisationLetter: "authorisation_letter",
+      affiliationProof: "affiliation_proof",
+    };
+
+    const uploadedDocuments: {
+      documentType: string;
+      storageKey: string;
+      originalFileName: string;
+      mimeType: string;
+      fileSize: number;
+    }[] = [];
+
+    for (const doc of requiredDocs) {
+      const file = form.documentFiles?.[doc.key];
+
+      if (!file) {
+        throw new Error(`${doc.label} is required.`);
       }
 
-      setStep("success");
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to register organisation. Please try again.");
-    } finally {
-      setLoading(false);
+      let storageKey = uploadedDocumentKeys[doc.key];
+
+      if (!storageKey) {
+      storageKey = await api.uploadVerificationDocument(file);
+
+      setUploadedDocumentKeys((prev) => ({
+      ...prev,
+      [doc.key]: storageKey,
+    }));
+  }
+
+      uploadedDocuments.push({
+        documentType: documentTypeMap[doc.key],
+        storageKey,
+        originalFileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+      });
     }
-  };
+
+    // 4. Create organisation profile
+    const registrationType =
+      form.type === "ngo"
+        ? form.registrationType
+        : form.type === "company"
+          ? "company"
+          : "institution";
+
+    const registrationCertificate = uploadedDocuments.find(
+      (doc) => doc.documentType === "registration_certificate",
+    );
+
+    if (!profileCreated) {
+    await api.createMyOrganisation({
+    orgName: form.orgName,
+    about: form.about || undefined,
+    website: form.website || undefined,
+    registrationType,
+    registrationId: form.registrationId || undefined,
+    logoUrl,
+    verificationDocUrl:
+      registrationCertificate?.storageKey ||
+      uploadedDocuments[0]?.storageKey,
+  });
+
+  setProfileCreated(true);
+}
+
+    // 5. Attach documents to organisation profile
+    const existingDocuments = await api.getMyOrganisationDocuments();
+
+    const existingDocumentTypes = new Set(
+      existingDocuments.map((document) => document.documentType),
+    );
+
+    for (const document of uploadedDocuments) {
+      if (existingDocumentTypes.has(document.documentType)) {
+        continue;
+      }
+
+      await api.attachMyOrganisationDocument(document);
+
+      existingDocumentTypes.add(document.documentType);
+    }
+        setStep("success");
+      } catch (err) {
+        setSubmitError(
+          err instanceof Error
+            ? err.message
+            : "Failed to register organisation. Please try again.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
 
   const progress = (() => {
     const steps: FormStep[] = ["type", "details", "documents", "otp", "consent"];
@@ -1173,7 +1275,10 @@ interface OTPInputProps {
 }
 
 function OTPInput({ value, onChange }: OTPInputProps) {
-  const digits = value.replace(/\D/g, "").slice(0, 6).padEnd(6, "").split("");
+  const digits = Array.from(
+  { length: 6 },
+  (_, i) => value.replace(/\D/g, "").slice(0, 6)[i] ?? ""
+);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const index = parseInt(e.currentTarget.id.split("-")[1], 10);
@@ -1211,7 +1316,20 @@ function OTPInput({ value, onChange }: OTPInputProps) {
           onChange={handleChange}
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
-          className="w-10 h-11 rounded-xl border text-center text-lg font-mono text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 text-center"
+          style={{
+              display: "block",
+              width: "42px",
+              height: "46px",
+              border: "2px solid #94a3b8",
+              borderRadius: "10px",
+              backgroundColor: "#ffffff",
+              color: "#1e293b",
+              textAlign: "center",
+              fontSize: "18px",
+              fontFamily: "monospace",
+              opacity: 1,
+              visibility: "visible",
+            }}
           autoComplete="one-time-code"
         />
       ))}

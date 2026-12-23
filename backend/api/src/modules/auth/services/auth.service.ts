@@ -80,23 +80,31 @@ export class AuthService {
     return this.respond(user);
   }
 
-  async login(dto: LoginDto): Promise<AuthResponse> {
-    const user = await this.users.findByEmail(dto.email);
+  async verifyCredentials(dto: LoginDto): Promise<User> {
+  const user = await this.users.findByEmail(dto.email);
 
-    if (!user || !user.passwordHash) {
-      // Spend the same time as a real verification so response timing does
-      // not reveal whether the email exists (Google-only accounts included).
-      await this.timingVerify(dto.password);
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    const valid = await argon2.verify(user.passwordHash, dto.password);
-    if (!valid) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    return this.respond(user);
+  if (!user || !user.passwordHash) {
+    await this.timingVerify(dto.password);
+    throw new UnauthorizedException('Invalid email or password');
   }
+
+  const valid = await argon2.verify(user.passwordHash, dto.password);
+
+  if (!valid) {
+    throw new UnauthorizedException('Invalid email or password');
+  }
+
+  return user;
+}
+
+async login(dto: LoginDto): Promise<AuthResponse> {
+  const user = await this.verifyCredentials(dto);
+  return this.respond(user);
+}
+
+async completeLogin(user: User): Promise<AuthResponse> {
+  return this.respond(user);
+}
 
   /**
    * Rotation with reuse detection:

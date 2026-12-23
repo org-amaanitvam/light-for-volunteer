@@ -328,22 +328,6 @@ export class OrganisationsService {
     organisationId: string,
     userId: string,
   ) {
-    const user = await this.users.findOne({
-  where: { id: userId },
-  select: {
-  id: true,
-  email: true,
-},
-});
-
-if (!user) {
-  throw new NotFoundException('User not found');
-}
-
-await this.otpService.consumeVerifiedOtp(
-  user.email,
-  'registration',
-);
     // 1. Check whether the organisation exists and is verified
     const organisation = await this.organisations.findOne({
       where: {
@@ -367,10 +351,6 @@ await this.otpService.consumeVerifiedOtp(
     if (existingMembership) {
       throw new ConflictException('Membership already exists');
     }
-    await this.otpService.consumeVerifiedOtp(
-     user.email,
-    'registration',
-    );
     // 3. Create a pending membership request
     const membership = this.members.create({
       organisation,

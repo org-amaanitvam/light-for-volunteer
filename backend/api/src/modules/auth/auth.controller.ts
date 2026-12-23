@@ -32,6 +32,7 @@ import type {
 import { AuthService } from './services/auth.service';
 import { ExchangeService } from './services/exchange.service';
 import type { User } from '../users/entities/user.entity';
+import { LoginOtpDto } from '../../dtos/otp/login-otp.dto';
 
 /** Stricter per-route limits for credential endpoints (env-configurable). */
 const authThrottle = {
@@ -66,13 +67,70 @@ export class AuthController {
 }
 
   @Public()
-  @Post('login')
-  @Throttle(authThrottle)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Email + password login' })
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto);
-  }
+@Post('login')
+@Throttle(authThrottle)
+@HttpCode(HttpStatus.OK)
+@ApiOperation({ summary: 'Email + password login - sends OTP' })
+async login(
+  @Body() dto: LoginDto,
+  @Req() request: Request,
+) {
+  const user = await this.auth.verifyCredentials(dto);
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  await this.otpService.sendOtp(
+    {
+      email: user.email,
+      purpose: 'login',
+    },
+    ip,
+  );
+
+  return {
+    requiresOtp: true,
+    message: 'Login OTP sent successfully',
+  };
+}
+
+@Public()
+@Post('login/verify-otp')
+@Throttle(authThrottle)
+@HttpCode(HttpStatus.OK)
+@ApiOperation({ summary: 'Verify login OTP and complete login' })
+async verifyLoginOtp(
+  @Body() dto: LoginOtpDto,
+  @Req() request: Request,
+) {
+  const user = await this.auth.verifyCredentials({
+    email: dto.email,
+    password: dto.password,
+  });
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  await this.otpService.verifyOtp(
+    {
+      email: dto.email,
+      code: dto.code,
+      purpose: 'login',
+    },
+    ip,
+  );
+
+  await this.otpService.consumeVerifiedOtp(
+    user.email,
+    'login',
+  );
+
+  return this.auth.completeLogin(user);
+}
 
   @Public()
   @UseGuards(JwtRefreshGuard)

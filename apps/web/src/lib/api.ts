@@ -35,6 +35,11 @@ export interface LoginPayload {
   password: string;
 }
 
+export interface LoginOtpResponse {
+  requiresOtp: true;
+  message: string;
+}
+
 export interface OpportunityItem {
   id: string;
   title: string;
@@ -385,6 +390,27 @@ class ApiClient {
     return response.json();
   }
 
+  public async sendOtp(payload: {
+  email: string;
+  purpose: "registration";
+}): Promise<{ message: string }> {
+  return this.request("/otp/send", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+public async verifyOtp(payload: {
+  email: string;
+  code: string;
+  purpose: "registration";
+}): Promise<{ message: string }> {
+  return this.request("/otp/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
   public async signup(payload: SignupPayload): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
     const res = await this.request<{ user: UserProfile; accessToken: string; refreshToken: string }>(
       "/auth/signup",
@@ -398,18 +424,33 @@ class ApiClient {
     return res;
   }
 
-  public async login(payload: LoginPayload): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
-    const res = await this.request<{ user: UserProfile; accessToken: string; refreshToken: string }>(
-      "/auth/login",
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }
-    );
-    this.setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
-    this.setUser(res.user);
-    return res;
-  }
+  public async login(payload: LoginPayload): Promise<LoginOtpResponse> {
+  return this.request<LoginOtpResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+public async verifyLoginOtp(
+  payload: LoginPayload & { code: string },
+): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
+  const res = await this.request<{
+    user: UserProfile;
+    accessToken: string;
+    refreshToken: string;
+  }>("/auth/login/verify-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  this.setTokens({
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
+  });
+  this.setUser(res.user);
+
+  return res;
+}
 
   public async logout(): Promise<void> {
     const tokens = this.getTokens();
@@ -545,9 +586,82 @@ class ApiClient {
     return this.request("/organisations/me");
   }
 
-  public async createMyOrganisation(data: { orgName: string; about?: string; website?: string; registrationType?: string; verificationDocUrl?: string }): Promise<OrganisationProfileItem> {
-    return this.request("/organisations", { method: "POST", body: JSON.stringify(data) });
+  public async createMyOrganisation(data: {
+  orgName: string;
+  about?: string;
+  website?: string;
+  registrationType?: string;
+  registrationId?: string;
+  logoUrl?: string;
+  verificationDocUrl?: string;
+}): Promise<OrganisationProfileItem> {
+  return this.request("/organisations", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+public async uploadOrganisationLogo(file: File): Promise<string> {
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Choose a JPG, PNG, or WebP logo.");
   }
+
+  if (!file.size || file.size > 2 * 1024 * 1024) {
+    throw new Error("Organisation logo must not exceed 2 MB.");
+  }
+
+  const signed = await this.request<{
+    uploadUrl: string;
+    key: string;
+    contentType: string;
+  }>("/storage/presign-upload", {
+    method: "POST",
+    body: JSON.stringify({
+      purpose: "organisation-logo",
+      fileName: file.name,
+      contentType: file.type,
+      fileSize: file.size,
+    }),
+  });
+
+  const uploaded = await fetch(signed.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": signed.contentType },
+    body: file,
+  });
+
+  if (!uploaded.ok) {
+    throw new Error("Organisation logo upload failed.");
+  }
+
+  await this.request("/storage/verify-upload", {
+    method: "POST",
+    body: JSON.stringify({ key: signed.key }),
+  });
+
+  return signed.key;
+}
+
+public async attachMyOrganisationDocument(data: {
+  documentType: string;
+  storageKey: string;
+  originalFileName: string;
+  mimeType: string;
+  fileSize: number;
+}) {
+  return this.request("/organisations/me/documents", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+public async getMyOrganisationDocuments(): Promise<
+  { id: string; documentType: string }[]
+> {
+  return this.request("/organisations/me/documents");
+}
 
   public async updateMyOrganisation(data: { orgName?: string; about?: string; website?: string; registrationType?: string; verificationDocUrl?: string }): Promise<OrganisationProfileItem> {
     return this.request("/organisations/me", { method: "PATCH", body: JSON.stringify(data) });

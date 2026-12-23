@@ -45,6 +45,10 @@ export default function VolunteerSignupPage() {
   const [loading, setLoading] = useState(false);
   const [signupCompleted, setSignupCompleted] = useState(false);
   const [step, setStep] = useState<"organisation" | "signup">("organisation");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
 
 const [selectedOrganisation, setSelectedOrganisation] =
   useState<Organisation | null>(null);
@@ -101,6 +105,53 @@ useEffect(() => {
   };
 }, []);
 
+  const handleSendOtp = async () => {
+  setError(null);
+  setOtpLoading(true);
+
+  try {
+    await api.sendOtp({
+      email,
+      purpose: "registration",
+    });
+
+    setOtpSent(true);
+    setOtpVerified(false);
+    setOtp("");
+    setError(null);
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Unable to send OTP"
+    );
+  } finally {
+    setOtpLoading(false);
+  }
+};
+
+  const handleVerifyOtp = async () => {
+  setError(null);
+  setOtpLoading(true);
+
+  try {
+    await api.verifyOtp({
+      email: email.trim(),
+      code: otp,
+      purpose: "registration",
+    });
+
+    setOtpVerified(true);
+    setError(null);
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Invalid OTP. Please try again."
+    );
+  } finally {
+    setOtpLoading(false);
+  }
+};
+
   const handleSubmit = async (e: React.FormEvent) => {
   e.preventDefault();
   setError(null);
@@ -109,6 +160,10 @@ useEffect(() => {
     setError("Please select an organisation first.");
     return;
   }
+  if (!otpVerified) {
+  setError("Please verify your email with OTP before continuing.");
+  return;
+}
 
   setLoading(true);
 
@@ -335,11 +390,56 @@ useEffect(() => {
                     required
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setOtpSent(false);
+                      setOtpVerified(false);
+                      setOtp("");
+                    }}
                     placeholder="aarav@example.com"
                     className="pl-10"
                   />
                 </div>
+                                {!otpVerified && (
+                  <div className="mt-3 space-y-3">
+                    <Button
+                      type="button"
+                      onClick={handleSendOtp}
+                      disabled={otpLoading || !email.trim()}
+                    >
+                      {otpLoading ? "Sending..." : otpSent ? "Resend OTP" : "Send OTP"}
+                    </Button>
+
+                    {otpSent && (
+                      <div className="space-y-2">
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="Enter 6-digit OTP"
+                          value={otp}
+                          onChange={(e) =>
+                            setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                        />
+
+                        <Button
+                          type="button"
+                          onClick={handleVerifyOtp}
+                          disabled={otpLoading || otp.length !== 6}
+                        >
+                          {otpLoading ? "Verifying..." : "Verify OTP"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {otpVerified && (
+                  <p className="mt-2 text-sm font-medium text-green-600">
+                    ✓ Email verified successfully
+                  </p>
+                )}
               </div>
 
               <div>

@@ -39,7 +39,10 @@ export class OrganisationDocumentsService {
     const membership = await this.access.requireApprovedMembership(userId);
     const documents = await this.documents.find({
       where: { organisation: { id: membership.organisation.id } },
-      relations: { reviewedBy: true },
+      relations: {
+        reviewedBy: true,
+        organisation: true,
+        },
       order: { createdAt: 'DESC' },
     });
 

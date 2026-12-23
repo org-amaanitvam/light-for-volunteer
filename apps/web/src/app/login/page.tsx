@@ -26,6 +26,9 @@ export default function LoginPage() {
   const { setUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpStep, setOtpStep] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -50,43 +53,71 @@ export default function LoginPage() {
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  e.preventDefault();
+  setError(null);
+  setSuccessMessage(null);
+  setLoading(true);
 
-    try {
-      const res = await api.login({ email, password });
-      setUser(res.user);
-      const requestedNext = new URLSearchParams(window.location.search).get("next");
-      const sanitized = sanitizeRedirect(requestedNext);
-      let next =
-        sanitized
-          ? sanitized
-          : res.user.role === "admin"
-          ? "/organisation/admin"
-          : res.user.role === "organisation"
-          ? "/organisation/dashboard"
-          : "/volunteer/dashboard";
+  try {
+    await api.login({ email, password });
+    setOtpStep(true);
+    setSuccessMessage("OTP sent to your registered email address.");
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Unable to send login OTP. Please try again."
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
-      if (!sanitized && res.user.role === "organisation") {
-        try {
-          await api.getMyOrganisation();
-        } catch {
-          next = "/organisation/profile";
-        }
+const handleVerifyOtp = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setError(null);
+  setSuccessMessage(null);
+  setLoading(true);
+
+  try {
+    const res = await api.verifyLoginOtp({
+      email,
+      password,
+      code: otp,
+    });
+
+    setUser(res.user);
+
+    const requestedNext = new URLSearchParams(window.location.search).get("next");
+    const sanitized = sanitizeRedirect(requestedNext);
+
+    let next = sanitized
+      ? sanitized
+      : res.user.role === "admin"
+      ? "/organisation/admin"
+      : res.user.role === "organisation"
+      ? "/organisation/dashboard"
+      : "/volunteer/dashboard";
+
+    if (!sanitized && res.user.role === "organisation") {
+      try {
+        await api.getMyOrganisation();
+      } catch {
+        next = "/organisation/profile";
       }
-
-      router.push(next);
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Invalid email or password. Please verify your credentials and try again.");
-      }
-    } finally {
-      setLoading(false);
     }
-  };
+
+    router.push(next);
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Invalid OTP. Please try again."
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-[85vh] bg-transparent py-10 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
@@ -177,8 +208,19 @@ export default function LoginPage() {
                 <span className="font-medium leading-relaxed">{error}</span>
               </div>
             )}
+            {successMessage && (
+             <div
+              role="status"
+              className="mb-5 p-3 rounded-xl bg-green-50 border border-green-200 text-green-700 text-xs"
+              >
+             {successMessage}
+            </div>
+            )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form
+                onSubmit={otpStep ? handleVerifyOtp : handleSubmit}
+                className="space-y-4"
+            >
               <div>
                 <label
                   htmlFor="login-email"
@@ -234,13 +276,40 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {otpStep && (
+                <div>
+                  <label
+                    htmlFor="login-otp"
+                    className="block text-xs font-semibold text-[#0F2A43] mb-1.5"
+                  >
+                    Enter 6-digit OTP
+                  </label>
+
+                <Input
+                  id="login-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Enter OTP"
+                />
+                </div>
+              )}
+
               <Button
                 type="submit"
                 disabled={loading}
                 variant="default"
                 className="w-full mt-2 h-11 text-sm font-semibold tracking-wide"
               >
-                {loading ? "Authenticating..." : "Sign In to Account"}
+                {loading
+                  ? "Please wait..."
+                  : otpStep
+                  ? "Verify OTP"
+                  : "Send Login OTP"}
                 <ArrowRight className="w-4 h-4 ml-1.5" />
               </Button>
             </form>
