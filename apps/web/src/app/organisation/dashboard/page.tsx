@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
@@ -538,6 +539,7 @@ export default function OrganisationDashboard() {
         </div>
       )}
 
+      <LumiGuide message="organisationDashboard" />
       {/* Architectural Civic Banner */}
       <section className="relative overflow-hidden rounded-2xl border border-sky-900/40 bg-gradient-to-br from-[#0C4A6E] via-[#075985] to-[#0284C7] p-6 sm:p-8 text-white shadow-md">
         <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">

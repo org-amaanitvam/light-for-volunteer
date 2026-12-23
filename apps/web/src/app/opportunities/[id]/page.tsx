@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { useEffect, useState } from "react";
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
@@ -628,6 +629,7 @@ function OpportunityDetailsContent() {
               ) : existingApplication && statusMeta ? (
                 /* State C — Already Applied Receipt */
                 <div className="mt-5 space-y-4">
+                  {message && <LumiGuide message="applicationSubmitted" />}
                   {message && (
                     <div
                       role="status"

@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/auth-context";
@@ -155,6 +156,7 @@ export default function VolunteerDashboardPage() {
         </div>
       )}
 
+      <LumiGuide message="volunteerDashboard" />
       {/* Architectural Civic Ledger Header */}
       <section
         aria-label="Volunteer Ledger Banner"

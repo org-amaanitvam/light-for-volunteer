@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { Suspense, useEffect, useMemo, useState, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -509,6 +510,7 @@ function OpportunitiesContent() {
               Discover verified volunteering opportunities, internships, and mentorships hosted by registered social impact organisations. Apply directly and earn auditable service credentials.
             </p>
 
+            <div className="mt-5 max-w-xl"><LumiGuide message="opportunities" /></div>
             {/* Search Bar */}
             <div className="mt-6 flex max-w-3xl flex-col gap-2.5 sm:flex-row">
               <div className="relative flex-1">
