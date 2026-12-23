@@ -105,15 +105,6 @@ useEffect(() => {
   };
 }, []);
 
-useEffect(() => {
-  if (
-    otpVerified &&
-    error === "Please verify your email with OTP before continuing."
-  ) {
-    setError(null);
-  }
-}, [otpVerified, error]);
-
   const handleSendOtp = async () => {
   setError(null);
   setOtpLoading(true);
