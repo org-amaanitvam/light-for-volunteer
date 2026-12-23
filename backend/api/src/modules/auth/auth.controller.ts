@@ -8,6 +8,8 @@ import {
   Req,
   Res,
   UseGuards,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -22,6 +24,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { SignupDto } from './dto/signup.dto';
 import { GoogleAuthGuard } from './guards/google-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
+import { OtpService } from '../otp/otp.service';
 import type {
   JwtAccessPayload,
   JwtRefreshPayload,
@@ -29,6 +32,7 @@ import type {
 import { AuthService } from './services/auth.service';
 import { ExchangeService } from './services/exchange.service';
 import type { User } from '../users/entities/user.entity';
+import { LoginOtpDto } from '../../dtos/otp/login-otp.dto';
 
 /** Stricter per-route limits for credential endpoints (env-configurable). */
 const authThrottle = {
@@ -47,6 +51,8 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly exchangeCodes: ExchangeService,
     private readonly config: ConfigService,
+    @Inject(forwardRef(() => OtpService))
+    private readonly otpService: OtpService,
   ) {}
 
   @Public()
@@ -54,18 +60,77 @@ export class AuthController {
   @Throttle(authThrottle)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Local registration (volunteer | organisation | mentor)' })
-  signup(@Body() dto: SignupDto) {
-    return this.auth.signup(dto);
-  }
+  async signup(@Body() dto: SignupDto) {
+  await this.otpService.consumeVerifiedOtp(dto.email, 'registration');
+
+  return this.auth.signup(dto);
+}
 
   @Public()
-  @Post('login')
-  @Throttle(authThrottle)
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Email + password login' })
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto);
-  }
+@Post('login')
+@Throttle(authThrottle)
+@HttpCode(HttpStatus.OK)
+@ApiOperation({ summary: 'Email + password login - sends OTP' })
+async login(
+  @Body() dto: LoginDto,
+  @Req() request: Request,
+) {
+  const user = await this.auth.verifyCredentials(dto);
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  await this.otpService.sendOtp(
+    {
+      email: user.email,
+      purpose: 'login',
+    },
+    ip,
+  );
+
+  return {
+    requiresOtp: true,
+    message: 'Login OTP sent successfully',
+  };
+}
+
+@Public()
+@Post('login/verify-otp')
+@Throttle(authThrottle)
+@HttpCode(HttpStatus.OK)
+@ApiOperation({ summary: 'Verify login OTP and complete login' })
+async verifyLoginOtp(
+  @Body() dto: LoginOtpDto,
+  @Req() request: Request,
+) {
+  const user = await this.auth.verifyCredentials({
+    email: dto.email,
+    password: dto.password,
+  });
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  await this.otpService.verifyOtp(
+    {
+      email: dto.email,
+      code: dto.code,
+      purpose: 'login',
+    },
+    ip,
+  );
+
+  await this.otpService.consumeVerifiedOtp(
+    user.email,
+    'login',
+  );
+
+  return this.auth.completeLogin(user);
+}
 
   @Public()
   @UseGuards(JwtRefreshGuard)

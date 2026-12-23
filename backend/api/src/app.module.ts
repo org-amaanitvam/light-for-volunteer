@@ -31,6 +31,9 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { HealthController } from './modules/health/health.controller';
 import { CertificatesModule } from './modules/certificates/certificates.module';
 import { MentorsModule } from './modules/mentors/mentors.module';
+import { EngagementModule } from './modules/engagement/engagement.module';
+import { OtpModule } from './modules/otp/otp.module';
+
 /**
  * Global guard order: JWT auth → RBAC roles (registered inside AuthModule),
  * then throttling registered here. Route opt-outs: `@Public()`,
@@ -70,7 +73,9 @@ import { MentorsModule } from './modules/mentors/mentors.module';
     LeaderboardModule, // Suraj: leaderboard recalculation
     CertificatesModule,
     MentorsModule,
-    ReportsModule
+    ReportsModule,
+    OtpModule,
+    EngagementModule,
   ],
   controllers: [HealthController],
   providers: [

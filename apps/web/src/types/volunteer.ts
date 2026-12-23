@@ -20,6 +20,9 @@ export interface Application {
   category?: string;
   nextStep?: string;
   pitchText?: string;
+  microTask?: boolean;
+  workSubmission?: string | null;
+  verifiedHours?: number;
 }
 
 export interface VolunteerProfileData {

@@ -35,6 +35,11 @@ export interface LoginPayload {
   password: string;
 }
 
+export interface LoginOtpResponse {
+  requiresOtp: true;
+  message: string;
+}
+
 export interface OpportunityItem {
   id: string;
   title: string;
@@ -48,6 +53,7 @@ export interface OpportunityItem {
   city?: string | null;
   location?: string | null;
   duration?: string | null;
+  microTask?: boolean;
   commitment?: string | null;
   student_friendly?: boolean;
   studentFriendly?: boolean;
@@ -87,6 +93,9 @@ export interface ApplicationItem {
   status: "applied" | "shortlisted" | "selected" | "completed" | "rejected";
   applied_at: string;
   completed_hours?: number;
+  micro_task?: boolean;
+  work_submission?: string | null;
+  verification_method?: "qr_check_in" | "micro_task_review" | null;
   volunteer?: { id: string; name: string; email: string; city?: string | null };
 }
 
@@ -141,6 +150,49 @@ export interface OrganisationProfileItem {
   reviewCount: number;
 }
 
+export interface PublicOrganisationItem {
+  id: string;
+  orgName: string;
+  about: string | null;
+  website: string | null;
+  logoUrl: string | null;
+  registrationType: string | null;
+  verificationStatus: string;
+  ratingAvg: number;
+  reviewCount: number;
+}
+
+export interface OrganisationMembershipItem {
+  id: string;
+  organisationId: string;
+  organisationName: string;
+  logoUrl: string | null;
+  status: string;
+  role: string;
+}
+
+export interface MembershipRequestItem {
+  id: string;
+  volunteerId: string;
+  volunteerName: string;
+  volunteerEmail: string;
+  status: string;
+}
+
+export interface MembershipRequestResponse {
+  id: string;
+  organisationId: string;
+  status: string;
+  role: string;
+  message: string;
+}
+
+export interface MembershipDecisionResponse {
+  id: string;
+  status: string;
+  message: string;
+}
+
 export interface SearchFacets {
   categories: Record<string, number>;
   types: Record<string, number>;
@@ -185,6 +237,7 @@ export interface OpportunityQueryParams {
 }
 
 export interface CreateOpportunityInput {
+  microTask?: boolean;
   title: string;
   description: string;
   type: string;
@@ -321,7 +374,7 @@ class ApiClient {
           const errData = await retry.json().catch(() => ({}));
           throw new Error(errData.message || `Request failed: ${retry.statusText}`);
         }
-        return retry.json();
+        return retry.status === 204 ? {} as T : retry.json();
       }
     }
 
@@ -337,6 +390,27 @@ class ApiClient {
     return response.json();
   }
 
+  public async sendOtp(payload: {
+  email: string;
+  purpose: "registration";
+}): Promise<{ message: string }> {
+  return this.request("/otp/send", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+public async verifyOtp(payload: {
+  email: string;
+  code: string;
+  purpose: "registration";
+}): Promise<{ message: string }> {
+  return this.request("/otp/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
   public async signup(payload: SignupPayload): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
     const res = await this.request<{ user: UserProfile; accessToken: string; refreshToken: string }>(
       "/auth/signup",
@@ -350,18 +424,33 @@ class ApiClient {
     return res;
   }
 
-  public async login(payload: LoginPayload): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
-    const res = await this.request<{ user: UserProfile; accessToken: string; refreshToken: string }>(
-      "/auth/login",
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }
-    );
-    this.setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
-    this.setUser(res.user);
-    return res;
-  }
+  public async login(payload: LoginPayload): Promise<LoginOtpResponse> {
+  return this.request<LoginOtpResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+public async verifyLoginOtp(
+  payload: LoginPayload & { code: string },
+): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
+  const res = await this.request<{
+    user: UserProfile;
+    accessToken: string;
+    refreshToken: string;
+  }>("/auth/login/verify-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  this.setTokens({
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
+  });
+  this.setUser(res.user);
+
+  return res;
+}
 
   public async logout(): Promise<void> {
     const tokens = this.getTokens();
@@ -497,9 +586,82 @@ class ApiClient {
     return this.request("/organisations/me");
   }
 
-  public async createMyOrganisation(data: { orgName: string; about?: string; website?: string; registrationType?: string; verificationDocUrl?: string }): Promise<OrganisationProfileItem> {
-    return this.request("/organisations", { method: "POST", body: JSON.stringify(data) });
+  public async createMyOrganisation(data: {
+  orgName: string;
+  about?: string;
+  website?: string;
+  registrationType?: string;
+  registrationId?: string;
+  logoUrl?: string;
+  verificationDocUrl?: string;
+}): Promise<OrganisationProfileItem> {
+  return this.request("/organisations", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+public async uploadOrganisationLogo(file: File): Promise<string> {
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Choose a JPG, PNG, or WebP logo.");
   }
+
+  if (!file.size || file.size > 2 * 1024 * 1024) {
+    throw new Error("Organisation logo must not exceed 2 MB.");
+  }
+
+  const signed = await this.request<{
+    uploadUrl: string;
+    key: string;
+    contentType: string;
+  }>("/storage/presign-upload", {
+    method: "POST",
+    body: JSON.stringify({
+      purpose: "organisation-logo",
+      fileName: file.name,
+      contentType: file.type,
+      fileSize: file.size,
+    }),
+  });
+
+  const uploaded = await fetch(signed.uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": signed.contentType },
+    body: file,
+  });
+
+  if (!uploaded.ok) {
+    throw new Error("Organisation logo upload failed.");
+  }
+
+  await this.request("/storage/verify-upload", {
+    method: "POST",
+    body: JSON.stringify({ key: signed.key }),
+  });
+
+  return signed.key;
+}
+
+public async attachMyOrganisationDocument(data: {
+  documentType: string;
+  storageKey: string;
+  originalFileName: string;
+  mimeType: string;
+  fileSize: number;
+}) {
+  return this.request("/organisations/me/documents", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+public async getMyOrganisationDocuments(): Promise<
+  { id: string; documentType: string }[]
+> {
+  return this.request("/organisations/me/documents");
+}
 
   public async updateMyOrganisation(data: { orgName?: string; about?: string; website?: string; registrationType?: string; verificationDocUrl?: string }): Promise<OrganisationProfileItem> {
     return this.request("/organisations/me", { method: "PATCH", body: JSON.stringify(data) });
@@ -508,6 +670,55 @@ class ApiClient {
   public async resubmitMyOrganisation(): Promise<OrganisationProfileItem> {
     return this.request("/organisations/me/resubmit", { method: "POST" });
   }
+
+  public async getPublicOrganisations(): Promise<PublicOrganisationItem[]> {
+  return this.request<PublicOrganisationItem[]>("/organisations/public");
+}
+
+public async requestMembership(
+  organisationId: string,
+): Promise<MembershipRequestResponse> {
+  return this.request<MembershipRequestResponse>(
+    `/organisations/${organisationId}/membership`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+public async getMyMemberships(): Promise<OrganisationMembershipItem[]> {
+  return this.request<OrganisationMembershipItem[]>(
+    "/organisations/me/memberships",
+  );
+}
+
+public async getPendingMembershipRequests(): Promise<MembershipRequestItem[]> {
+  return this.request<MembershipRequestItem[]>(
+    "/organisations/me/membership-requests",
+  );
+}
+
+public async approveMembershipRequest(
+  membershipId: string,
+): Promise<MembershipDecisionResponse> {
+  return this.request<MembershipDecisionResponse>(
+    `/organisations/me/membership-requests/${membershipId}/approve`,
+    {
+      method: "PATCH",
+    },
+  );
+}
+
+public async rejectMembershipRequest(
+  membershipId: string,
+): Promise<MembershipDecisionResponse> {
+  return this.request<MembershipDecisionResponse>(
+    `/organisations/me/membership-requests/${membershipId}/reject`,
+    {
+      method: "PATCH",
+    },
+  );
+}
 
   public async uploadVerificationDocument(file: File): Promise<string> {
     if (file.type !== "application/pdf" || !file.name.toLowerCase().endsWith(".pdf")) {
@@ -566,25 +777,33 @@ class ApiClient {
     return this.request("/mentors/me", { method: "PATCH", body: JSON.stringify(data) });
   }
 
-  public async downloadCertificatePdf(applicationId: string): Promise<Blob> {
+  public downloadCertificatePdf(applicationId: string): Promise<Blob> {
+    return this.downloadPdf(`/certificates/${applicationId}/pdf`);
+  }
+
+  public downloadImpactReport(): Promise<Blob> {
+    return this.downloadPdf("/opportunities/impact-report");
+  }
+
+  private async downloadPdf(path: string): Promise<Blob> {
     if (!API_BASE_URL) throw new Error("The API URL is not configured.");
     let tokens = this.getTokens();
-    if (!tokens?.accessToken) throw new Error("Sign in as a volunteer to download certificates.");
-    let response = await fetch(`${API_BASE_URL}/certificates/${applicationId}/pdf`, {
+    if (!tokens?.accessToken) throw new Error("Log in to download this file.");
+    let response = await fetch(`${API_BASE_URL}${path}`, {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
     });
     if (response.status === 401 && tokens.refreshToken) {
       const refreshed = await this.refreshToken(tokens.refreshToken);
       if (refreshed) {
         tokens = { ...tokens, ...refreshed };
-        response = await fetch(`${API_BASE_URL}/certificates/${applicationId}/pdf`, {
+        response = await fetch(`${API_BASE_URL}${path}`, {
           headers: { Authorization: `Bearer ${tokens.accessToken}` },
         });
       }
     }
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || `Certificate download failed (${response.status}).`);
+      throw new Error(error.message || `Download failed (${response.status}).`);
     }
     return response.blob();
   }

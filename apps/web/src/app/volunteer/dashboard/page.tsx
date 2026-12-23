@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/auth-context";
@@ -14,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { Application, ApplicationStatusType, VolunteerProfileData } from "@/types/volunteer";
 import { calculateProfileCompletion } from "@/lib/volunteer-utils";
+import { Recommendations } from "@/components/volunteer/recommendations";
 import { api } from "@/lib/api";
 import {
   ClipboardList,
@@ -154,6 +156,7 @@ export default function VolunteerDashboardPage() {
         </div>
       )}
 
+      <LumiGuide message="volunteerDashboard" />
       {/* Architectural Civic Ledger Header */}
       <section
         aria-label="Volunteer Ledger Banner"
@@ -199,6 +202,8 @@ export default function VolunteerDashboardPage() {
           </div>
         </div>
       </section>
+
+      <Recommendations />
 
       {/* Profile Completion Card */}
       <Card className="border-[#bae6fd]/80 bg-white shadow-sm">

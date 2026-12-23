@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,11 +35,67 @@ export default function MentorSignupPage() {
   const [city, setCity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
+
+  const handleSendOtp = async () => {
+  setError(null);
+  setOtpLoading(true);
+
+  try {
+    await api.sendOtp({
+      email: email.trim(),
+      purpose: "registration",
+    });
+
+    setOtpSent(true);
+    setOtpVerified(false);
+    setOtp("");
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error ? err.message : "Unable to send OTP"
+    );
+  } finally {
+    setOtpLoading(false);
+  }
+};
+
+const handleVerifyOtp = async () => {
+  setError(null);
+  setOtpLoading(true);
+
+  try {
+    await api.verifyOtp({
+      email: email.trim(),
+      code: otp,
+      purpose: "registration",
+    });
+
+    setOtpVerified(true);
+    setError(null);
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Invalid OTP. Please try again."
+    );
+  } finally {
+    setOtpLoading(false);
+  }
+};
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setSaving(true);
     setError(null);
+
+    if (!otpVerified) {
+    setError("Please verify your email with OTP before continuing.");
+    return;
+  }
+
+  setSaving(true);
 
     try {
       const result = await api.signup({
@@ -77,6 +134,7 @@ export default function MentorSignupPage() {
           <div className="absolute inset-0 bg-gradient-to-b from-[#0C4A6E]/85 via-[#0C4A6E]/75 to-[#075985]/80 pointer-events-none" />
 
           <div className="relative z-10 space-y-6">
+            <LumiGuide message="mentor" />
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-semibold tracking-wide uppercase text-[#E0F2FE]">
               <GraduationCap className="w-3.5 h-3.5 text-[#93C5FD]" />
               Civic Advisory Council
@@ -199,11 +257,56 @@ export default function MentorSignupPage() {
                     required
                     autoComplete="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                        setEmail(e.target.value);
+                        setOtpSent(false);
+                        setOtpVerified(false);
+                        setOtp("");
+                      }}
                     placeholder="rajesh@institution.org"
                     className="pl-10"
                   />
                 </div>
+                {!otpVerified && (
+  <div className="mt-3 space-y-3">
+    <Button
+      type="button"
+      onClick={handleSendOtp}
+      disabled={otpLoading || !email.trim()}
+    >
+      {otpLoading ? "Sending..." : otpSent ? "Resend OTP" : "Send OTP"}
+    </Button>
+
+    {otpSent && (
+      <div className="space-y-2">
+        <Input
+          type="text"
+          inputMode="numeric"
+          maxLength={6}
+          placeholder="Enter 6-digit OTP"
+          value={otp}
+          onChange={(e) =>
+            setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+          }
+        />
+
+        <Button
+          type="button"
+          onClick={handleVerifyOtp}
+          disabled={otpLoading || otp.length !== 6}
+        >
+          {otpLoading ? "Verifying..." : "Verify OTP"}
+        </Button>
+      </div>
+    )}
+  </div>
+)}
+
+{otpVerified && (
+  <p className="mt-2 text-sm font-medium text-green-600">
+    ✓ Email verified successfully
+  </p>
+)}
               </div>
 
               <div>
@@ -274,7 +377,7 @@ export default function MentorSignupPage() {
 
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || !otpVerified}
                 variant="default"
                 className="w-full mt-2 h-11 text-sm font-semibold tracking-wide"
               >

@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import { useEffect, useState } from "react";
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
@@ -392,7 +393,7 @@ function OpportunityDetailsContent() {
                   {opportunity.category}
                 </Badge>
                 <span className="rounded-full bg-[#f4f9ff] border border-[#bae6fd] px-2.5 py-0.5 text-xs font-medium text-[#075985]">
-                  {opportunity.type}
+                  {opportunity.microTask ? "Micro-volunteering · 1 hour" : opportunity.type}
                 </span>
                 {!isLive && (
                   <Badge variant="destructive" className="text-xs capitalize">
@@ -628,6 +629,7 @@ function OpportunityDetailsContent() {
               ) : existingApplication && statusMeta ? (
                 /* State C — Already Applied Receipt */
                 <div className="mt-5 space-y-4">
+                  {message && <LumiGuide message="applicationSubmitted" />}
                   {message && (
                     <div
                       role="status"
