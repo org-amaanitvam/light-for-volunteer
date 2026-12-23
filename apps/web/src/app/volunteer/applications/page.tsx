@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
@@ -117,6 +118,7 @@ export default function ApplicationsPage() {
 
   return (
     <div className="space-y-8">
+      <LumiGuide message="applications" />
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

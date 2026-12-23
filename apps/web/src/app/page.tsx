@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -249,6 +250,7 @@ export default function HomePage() {
         Live API integration, high-density transparent card grid
       */}
       <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <LumiGuide message="home" />
         <div>
           <h2 className="text-xl font-bold text-sky-950">{t("cities")}</h2>
           <ul className="mt-3 flex flex-wrap gap-3">

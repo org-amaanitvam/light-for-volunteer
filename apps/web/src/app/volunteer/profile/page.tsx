@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/auth-context";
 import {
@@ -254,6 +255,7 @@ export default function VolunteerProfilePage() {
 
   return (
     <div className="space-y-8">
+      <LumiGuide message="profile" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

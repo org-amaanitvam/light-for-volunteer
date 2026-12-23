@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -116,6 +117,7 @@ export default function BadgesPage() {
         </Link>
       </div>
 
+      <LumiGuide message="badges" />
       {/* Standing & Summary Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Current Standing Card */}

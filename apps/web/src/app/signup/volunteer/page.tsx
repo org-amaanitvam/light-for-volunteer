@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState,useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -241,6 +242,7 @@ useEffect(() => {
           <div className="absolute inset-0 bg-gradient-to-b from-[#0C4A6E]/85 via-[#0C4A6E]/75 to-[#075985]/80 pointer-events-none" />
 
           <div className="relative z-10 space-y-6">
+            <LumiGuide message="volunteer" />
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-semibold tracking-wide uppercase text-[#E0F2FE]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#93C5FD]" />
               Volunteer Passport Dossier

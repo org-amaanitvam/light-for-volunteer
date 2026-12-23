@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -1040,6 +1041,7 @@ export default function OrganisationSignupPage() {
 
   const renderStepSuccess = () => (
     <div className="text-center py-12">
+      <div className="mb-6"><LumiGuide message="organisationSubmitted" /></div>
       <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-600 mx-auto mb-6">
         <CheckCircle className="w-8 h-8" />
       </div>
@@ -1082,6 +1084,7 @@ export default function OrganisationSignupPage() {
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-sky-50/50 via-white to-sky-50/30">
       <div className="max-w-2xl w-full">
+        {step !== "success" && <div className="mb-6"><LumiGuide message={step === "documents" ? "documents" : "organisation"} /></div>}
         {/* Progress bar */}
         <div className="w-full h-1 bg-slate-100 rounded-full mb-8 overflow-hidden">
           <div
