@@ -12,6 +12,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import {
+  FaInstagram,
+  FaLinkedinIn,
+} from "react-icons/fa";
+
 export function Footer() {
   return (
     <footer className="border-t border-[#bae6fd]/80 bg-[#f4f9ff] text-[#335577] pt-16 pb-12">
@@ -40,27 +45,51 @@ export function Footer() {
 
             {/* Official Social Links */}
             <div className="flex items-center gap-3 pt-2">
+
+              {/* Instagram */}
               <a
-                href="https://www.instagram.com/lightofvolunteer?mdxt=dHZuMWNjbGgxYW9l"
+                href="https://www.instagram.com/lightofvolunteer"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
-                aria-label="Follow Light For Volunteer on Instagram"
+                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm"
+                aria-label="Follow us on Instagram"
               >
-                <Globe className="w-4 h-4" />
-                <span className="sr-only">Instagram</span>
+                <FaInstagram className="w-4 h-4" />
               </a>
 
+              {/* LinkedIn */}
               <a
                 href="https://www.linkedin.com/company/light-of-volunteer/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
-                aria-label="Follow Light For Volunteer on LinkedIn"
+                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm"
+                aria-label="Follow us on LinkedIn"
+              >
+                <FaLinkedinIn className="w-4 h-4" />
+              </a>
+
+              {/* Share Website */}
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = window.location.href;
+
+                  if (navigator.share) {
+                    await navigator.share({
+                      title: "Light For Volunteer",
+                      url,
+                    });
+                  } else {
+                    await navigator.clipboard.writeText(url);
+                    alert("Website link copied!");
+                  }
+                }}
+                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm"
+                aria-label="Share website"
               >
                 <Share2 className="w-4 h-4" />
-                <span className="sr-only">LinkedIn</span>
-              </a>
+              </button>
+
             </div>
           </div>
 
