@@ -127,8 +127,35 @@ const verifyRegistrationOtp = async (email: string) => {
     .expect(expectedStatus);
 };
 
-  const login = (email: string) =>
-    request(server).post('/api/auth/login').send({ email, password: PASSWORD });
+  const login = async (email: string) => {
+  testOtp.reset();
+
+  const testIp = `10.0.0.${testIpCounter++}`;
+
+  await request(server)
+    .post('/api/auth/login')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      password: PASSWORD,
+    })
+    .expect(200);
+
+  const code = testOtp.get();
+
+  if (!code) {
+    throw new Error('Login OTP was not captured');
+  }
+
+  return request(server)
+    .post('/api/auth/login/verify-otp')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      password: PASSWORD,
+      code,
+    });
+};
 
   describe('POST /api/auth/signup', () => {
     it('creates a volunteer and returns a token pair + sanitized user', async () => {
@@ -195,7 +222,8 @@ const verifyRegistrationOtp = async (email: string) => {
         .post('/api/auth/signup')
         .send({ name: 'Leo', email, password: PASSWORD })
         .expect(201);
-      const res = await login(email).expect(200);
+      const res = await login(email);
+      expect(res.status).toBe(200);
       expect(res.body.accessToken).toBeTruthy();
       expect(res.body.refreshToken).toBeTruthy();
     });
@@ -215,7 +243,13 @@ const verifyRegistrationOtp = async (email: string) => {
     });
 
     it('rejects unknown email with 401 (same message)', async () => {
-      const res = await login(uniqueEmail('ghost')).expect(401);
+      const res = await request(server)
+      .post('/api/auth/login')
+      .send({
+        email: uniqueEmail('ghost'),
+        password: PASSWORD,
+    })
+      .expect(401);
       expect(res.body.message).toMatch(/invalid email or password/i);
     });
   });
@@ -256,7 +290,8 @@ const verifyRegistrationOtp = async (email: string) => {
         .post('/api/auth/signup')
         .send({ name: 'Alice', email, password: PASSWORD })
         .expect(201);
-      const sessionB = await login(email).expect(200);
+      const sessionB = await login(email);
+      expect(sessionB.status).toBe(200);
 
       // Rotation of session A.
       const rotated = await request(server)
@@ -305,7 +340,8 @@ const verifyRegistrationOtp = async (email: string) => {
         .post('/api/auth/signup')
         .send({ name: 'Trent', email, password: PASSWORD })
         .expect(201);
-      const other = await login(email).expect(200);
+      const other = await login(email);
+      expect(other.status).toBe(200);
 
       const token = session.body.refreshToken as string;
       const tampered = `${token.slice(0, token.length - 3)}xyz`;
@@ -357,7 +393,8 @@ const verifyRegistrationOtp = async (email: string) => {
         passwordHash: await argon2.hash(PASSWORD),
         role: 'admin',
       });
-      const adminLogin = await login(adminEmail).expect(200);
+      const adminLogin = await login(adminEmail);
+      expect(adminLogin.status).toBe(200);
       adminToken = adminLogin.body.accessToken;
     });
 

@@ -66,11 +66,32 @@ const moduleRef = await moduleBuilder.compile();
       role: 'admin',
     });
     createdUserIds.add(admin.id);
-    const adminLogin = await request(server)
-      .post('/api/auth/login')
-      .send({ email: adminEmail, password: PASSWORD })
-      .expect(200);
-    adminToken = adminLogin.body.accessToken as string;
+    capturedOtp = undefined;
+const adminTestIp = '10.0.0.250';
+
+await request(server)
+  .post('/api/auth/login')
+  .set('x-forwarded-for', adminTestIp)
+  .send({ email: adminEmail, password: PASSWORD })
+  .expect(200);
+
+const adminOtp = capturedOtp;
+
+if (!adminOtp) {
+  throw new Error('Admin login OTP was not captured');
+}
+
+const adminLogin = await request(server)
+  .post('/api/auth/login/verify-otp')
+  .set('x-forwarded-for', adminTestIp)
+  .send({
+    email: adminEmail,
+    password: PASSWORD,
+    code: adminOtp,
+  })
+  .expect(200);
+
+  adminToken = adminLogin.body.accessToken as string;
   });
 
   afterAll(async () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { OtpService } from './otp.service';
@@ -13,29 +13,41 @@ export class OtpController {
   @Post('send')
   @HttpCode(HttpStatus.OK)
   async sendOtp(
-    @Body() dto: SendOtpDto,
-    @Req() request: Request,
-  ) {
-    const ip =
-      request.ip ||
-      request.socket.remoteAddress ||
-      'unknown';
-
-    return this.otpService.sendOtp(dto, ip);
+  @Body() dto: SendOtpDto,
+  @Req() request: Request,
+) {
+  if (dto.purpose === 'login') {
+    throw new ForbiddenException(
+      'Login OTP can only be requested through login',
+    );
   }
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  return this.otpService.sendOtp(dto, ip);
+}
 
   @Public()
   @Post('verify')
   @HttpCode(HttpStatus.OK)
   async verifyOtp(
-    @Body() dto: VerifyOtpDto,
-    @Req() request: Request,
-  ) {
-    const ip =
-      request.ip ||
-      request.socket.remoteAddress ||
-      'unknown';
-
-    return this.otpService.verifyOtp(dto, ip);
+  @Body() dto: VerifyOtpDto,
+  @Req() request: Request,
+) {
+  if (dto.purpose === 'login') {
+    throw new ForbiddenException(
+      'Login OTP must be verified through login',
+    );
   }
+
+  const ip =
+    request.ip ||
+    request.socket.remoteAddress ||
+    'unknown';
+
+  return this.otpService.verifyOtp(dto, ip);
+}
 }
