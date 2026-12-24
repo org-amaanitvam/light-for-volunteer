@@ -112,7 +112,7 @@ useEffect(() => {
 
   try {
     await api.sendOtp({
-      email,
+      email: email.trim(),
       purpose: "registration",
     });
 
@@ -173,7 +173,7 @@ useEffect(() => {
     if (!signupCompleted) {
       const res = await api.signup({
         name: name.trim(),
-        email,
+        email: email.trim(),
         password,
         role: "volunteer",
         phone: phone.trim() || undefined,

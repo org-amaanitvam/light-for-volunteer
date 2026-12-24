@@ -18,7 +18,7 @@ import {
   ChevronRight,
   HelpCircle,
 } from "lucide-react";
-import { API_BASE_URL, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/context/auth-context";
 
 // ---------------------------------------------------------------------------
@@ -229,23 +229,16 @@ export default function OrganisationSignupPage() {
   };
 
   const sendOtp = async () => {
+    const email = form.email.trim();
+    if (!email) {
+      setSubmitError("Please enter your official email address first.");
+      return;
+    }
+
     setLoading(true);
     setSubmitError(null);
     try {
-      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
-      const res = await fetch(`${API_BASE_URL}/otp/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.email, purpose: "registration" }),
-      });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-          typeof errorData.message === "string"
-            ? errorData.message
-            : "Failed to send OTP",
-        );
-      }
+      await api.sendOtp({ email, purpose: "registration" });
       setOtpCode("");
       setOtpVerified(false);
       setOtpSent(true);
@@ -263,6 +256,7 @@ export default function OrganisationSignupPage() {
       return;
     }
     if (!otpCode || otpCode.length !== 6) {
+      setSubmitError("Please enter the 6-digit OTP.");
       setErrors((prev) => ({ ...prev, otp: "Please enter the 6-digit OTP" }));
       return;
     }
@@ -270,24 +264,11 @@ export default function OrganisationSignupPage() {
     setLoading(true);
     setSubmitError(null);
     try {
-      if (!API_BASE_URL) throw new Error("The API URL is not configured.");
-      const res = await fetch(`${API_BASE_URL}/otp/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: form.email,
-          code: otpCode,
-          purpose: "registration",
-        }),
+      await api.verifyOtp({
+        email: form.email.trim(),
+        code: otpCode,
+        purpose: "registration",
       });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-          typeof errorData.message === "string"
-            ? errorData.message
-            : "Failed to verify OTP",
-        );
-      }
       setOtpVerified(true);
       setErrors((prev) => ({ ...prev, otp: "" }));
       setStep("consent");
@@ -306,15 +287,17 @@ export default function OrganisationSignupPage() {
   setSubmitError(null);
 
   try {
-    if (!API_BASE_URL) {
-      throw new Error("The API URL is not configured.");
+    if (!otpVerified) {
+      setSubmitError("Please verify your email with OTP before continuing.");
+      setStep("otp");
+      return;
     }
 
     // 1. Create the organisation user account
     if (!signupCompleted) {
     const signupResult = await api.signup({
     name: form.contactPerson,
-    email: form.email,
+    email: form.email.trim(),
     password: form.password,
     role: "organisation",
     phone: form.phone || undefined,
@@ -873,13 +856,24 @@ export default function OrganisationSignupPage() {
         </div>
         <h2 className="text-2xl font-bold text-slate-900">Verify Email</h2>
         <p className="mt-2 text-sm text-slate-500">
-          We&rsquo;ve sent a 6-digit OTP to <span className="font-medium">{form.email}</span>
+          {otpSent ? (
+            <>
+              We&rsquo;ve sent a 6-digit OTP to{" "}
+              <span className="font-medium">{form.email.trim()}</span>
+            </>
+          ) : (
+            <>
+              We&rsquo;ll send a 6-digit OTP to{" "}
+              <span className="font-medium">{form.email.trim()}</span>
+            </>
+          )}
         </p>
       </div>
 
       {!otpSent ? (
         <div className="text-center py-10">
           <Button
+            type="button"
             onClick={sendOtp}
             loading={loading}
             variant="gradient"
@@ -887,11 +881,6 @@ export default function OrganisationSignupPage() {
           >
             Send OTP
           </Button>
-          {submitError && (
-            <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-              {submitError}
-            </div>
-          )}
         </div>
       ) : (
         <>
@@ -903,18 +892,13 @@ export default function OrganisationSignupPage() {
                 setOtpVerified(false);
               }}
             />
-            {submitError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-                {submitError}
-              </div>
-            )}
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Didn&rsquo;t receive the code?</span>
               <Button
                 type="button"
                 variant="link"
                 onClick={sendOtp}
-                loading={loading && otpSent}
+                loading={loading}
                 className="px-0 py-0 text-sky-600 hover:text-sky-700 underline text-xs"
               >
                 Resend OTP
