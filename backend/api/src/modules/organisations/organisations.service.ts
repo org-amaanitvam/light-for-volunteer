@@ -23,7 +23,6 @@ import { StorageService } from '../storage/storage.service';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/enums/notification-type.enum';
-import { OtpService } from '../otp/otp.service';
 
 type OrganisationOwnerResponse = {
   id: string;
@@ -91,7 +90,6 @@ export class OrganisationsService {
   private readonly storage: StorageService,
 
   private readonly notificationsService: NotificationsService,
-  private readonly otpService: OtpService,
 ) {}
 
   async create(
