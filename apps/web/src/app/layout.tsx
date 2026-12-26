@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { ChatWindow } from "@/components/chat/chat-window";
+import { LumiAssistantProvider } from "@/components/lumi/lumi-guide";
 import { AuthProvider } from "@/context/auth-context";
 import { LanguageProvider } from "@/context/language-context";
 import { Suspense } from "react";
@@ -59,13 +60,15 @@ export default function RootLayout({
               <Navbar />
             </Suspense>
 
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="flex-1 outline-none"
-            >
-              {children}
-            </main>
+            <LumiAssistantProvider>
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className="flex-1 outline-none"
+              >
+                {children}
+              </main>
+            </LumiAssistantProvider>
 
             <Footer />
             <ChatWindow />

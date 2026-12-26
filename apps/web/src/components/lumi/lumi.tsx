@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import styles from "./lumi.module.css";
 
 export type LumiPose = "wave" | "cheer" | "share" | "lead";
 
@@ -35,7 +34,7 @@ export function Lumi({ pose = "wave", className = "" }: { pose?: LumiPose; class
   const reducedMotion = useLumiReducedMotion();
   const animated = !reducedMotion;
   return (
-    <svg viewBox="-20 0 240 262" className={`${styles.lumi} ${className}`} aria-hidden="true" focusable="false">
+    <svg viewBox="-20 0 240 262" className={`lumi-art ${className}`} aria-hidden="true" focusable="false">
       <ellipse cx="100" cy="240" rx="62" ry="7" fill="#0b2a6b" opacity=".12" />
       <path d="M18 40l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#ffb52e"><Sparkle enabled={animated} /></path>
       <path d="M182 60l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5z" fill="#1e90ff"><Sparkle enabled={animated} delay=".6s" /></path>

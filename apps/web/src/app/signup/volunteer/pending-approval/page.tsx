@@ -10,7 +10,7 @@ export default function PendingApprovalPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4 py-10">
       <div className="w-full max-w-lg rounded-3xl border border-[#E2E8F0] bg-white p-8 text-center shadow-lg sm:p-10">
 
-        <div className="mb-6 text-left"><LumiGuide message="volunteerSubmitted" /></div>
+        <LumiGuide message="volunteerSubmitted" />
         {/* Success Icon */}
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#DCFCE7]">
           <CheckCircle2 className="h-11 w-11 text-[#16A34A]" />

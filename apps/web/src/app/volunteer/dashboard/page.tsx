@@ -156,7 +156,7 @@ export default function VolunteerDashboardPage() {
         </div>
       )}
 
-      <LumiGuide message="volunteerDashboard" />
+      <LumiGuide message={completion.percentage < 100 ? "profileIncomplete" : "volunteerDashboard"} />
       {/* Architectural Civic Ledger Header */}
       <section
         aria-label="Volunteer Ledger Banner"
