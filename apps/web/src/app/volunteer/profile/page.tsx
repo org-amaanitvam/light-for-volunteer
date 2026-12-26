@@ -255,7 +255,7 @@ export default function VolunteerProfilePage() {
 
   return (
     <div className="space-y-8">
-      <LumiGuide message="profile" />
+      <LumiGuide message={editing ? "profileEditing" : saveStatus === "Your profile was saved successfully." ? "profileSaved" : completion.percentage < 100 ? "profileIncomplete" : "profile"} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

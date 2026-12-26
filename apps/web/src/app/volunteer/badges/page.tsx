@@ -117,7 +117,7 @@ export default function BadgesPage() {
         </Link>
       </div>
 
-      <LumiGuide message="badges" />
+      <LumiGuide message={filter === "earned" ? "badgesEarned" : filter === "unearned" ? "badgesUnearned" : "badges"} />
       {/* Standing & Summary Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Current Standing Card */}

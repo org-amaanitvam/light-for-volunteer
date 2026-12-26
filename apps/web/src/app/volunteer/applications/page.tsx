@@ -118,7 +118,7 @@ export default function ApplicationsPage() {
 
   return (
     <div className="space-y-8">
-      <LumiGuide message="applications" />
+      <LumiGuide message={activeTab === "active" ? "applicationsActive" : activeTab === "selected" ? "applicationsSelected" : activeTab === "completed" ? "applicationsCompleted" : activeTab === "closed" ? "applicationsClosed" : "applications"} />
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
