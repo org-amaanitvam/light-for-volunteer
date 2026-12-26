@@ -1,32 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { MessageCircle, X } from "lucide-react";
 import { useLanguage } from "@/context/language-context";
-import { Lumi, useLumiReducedMotion, type LumiPose } from "./lumi";
+import { Lumi, type LumiPose } from "./lumi";
 
-const welcomeBubbles = {
-  en: ["Namaste!", "Be the light.", "Serve with compassion.", "Thank you, volunteer!", "Join Light today!"],
-  hi: ["नमस्ते!", "रोशनी बनें।", "करुणा से सेवा करें।", "धन्यवाद, स्वयंसेवक!", "आज ही जुड़ें!"],
-  or: ["ନମସ୍କାର!", "ଆଲୋକ ହୁଅନ୍ତୁ।", "ସହାନୁଭୂତିରେ ସେବା କରନ୍ତୁ।", "ଧନ୍ୟବାଦ!", "ଆଜି ଯୋଗ ଦିଅନ୍ତୁ!"],
-};
-
-function WelcomeLumi() {
-  const { language } = useLanguage();
-  const reducedMotion = useLumiReducedMotion();
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (reducedMotion) return;
-    const timer = window.setInterval(() => setIndex((previous) => (previous + 1) % welcomeBubbles[language].length), 2600);
-    return () => window.clearInterval(timer);
-  }, [language, reducedMotion]);
-  return (
-    <div className="flex w-28 shrink-0 flex-col items-center gap-1 sm:w-32">
-      <span aria-hidden="true" className="rounded-lg border-2 border-sky-900 bg-white px-2 py-1 text-center text-xs font-bold text-sky-950">
-        {welcomeBubbles[language][reducedMotion ? 0 : index]}
-      </span>
-      <Lumi pose="wave" className="w-20 sm:w-24" />
-    </div>
-  );
+function subscribeToCompactScreen(callback: () => void) {
+  const query = window.matchMedia("(max-width: 639px)");
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+function getCompactScreen() {
+  return window.matchMedia("(max-width: 639px)").matches;
+}
+function getServerCompactScreen() {
+  return true;
 }
 
 const messages = {
@@ -92,18 +81,103 @@ const greetings: Partial<Record<"hi" | "or", Partial<Record<LumiMessage, readonl
   },
 };
 
+const LumiContext = createContext<((message: LumiMessage | null) => void) | null>(null);
+
+/** Pages can replace the default greeting, including after a successful action. */
 export function LumiGuide({ message }: { message: LumiMessage }) {
+  const setMessage = useContext(LumiContext);
+  useEffect(() => {
+    if (!setMessage) return;
+    setMessage(message);
+    return () => setMessage(null);
+  }, [message, setMessage]);
+  return null;
+}
+
+function messageForPath(path: string): LumiMessage {
+  if (path === "/") return "home";
+  if (path.startsWith("/login")) return "login";
+  if (path.startsWith("/signup/volunteer/pending-approval")) return "volunteerSubmitted";
+  if (path.startsWith("/signup/volunteer/approved")) return "approved";
+  if (path.startsWith("/signup/volunteer")) return "volunteer";
+  if (path.startsWith("/signup/organisation")) return "organisation";
+  if (path.startsWith("/signup/mentor")) return "mentor";
+  if (path.startsWith("/organisation/dashboard")) return "organisationDashboard";
+  if (path.startsWith("/organisation/profile")) return "organisationProfile";
+  if (path.startsWith("/volunteer/dashboard")) return "volunteerDashboard";
+  if (path.startsWith("/volunteer/badges") || path.startsWith("/volunteer/certificates")) return "badges";
+  if (path.startsWith("/volunteer/applications")) return "applications";
+  if (path.startsWith("/volunteer/profile")) return "profile";
+  if (path.startsWith("/opportunities")) return "opportunities";
+  return "home";
+}
+
+function LumiAssistant({ override }: { override: LumiMessage | null }) {
+  const pathname = usePathname();
+  const message = override ?? messageForPath(pathname ?? "/");
   const { language } = useLanguage();
+  const compact = useSyncExternalStore(subscribeToCompactScreen, getCompactScreen, getServerCompactScreen);
+  const [openChoice, setOpenChoice] = useState<boolean | null>(null);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const widget = useRef<HTMLElement>(null);
+  const open = openChoice ?? !compact;
   const [englishTitle, englishText, pose] = messages[message];
   const translated = language === "en" ? undefined : greetings[language]?.[message];
+  useEffect(() => {
+    if (!open) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && widget.current?.contains(document.activeElement)) {
+        setOpenChoice(false);
+        launcher.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [open]);
+
+  function closeGuide() {
+    setOpenChoice(false);
+    launcher.current?.focus();
+  }
+
   return (
-    <aside aria-label="Lumi" className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-3 text-sky-950 sm:gap-4 sm:p-4">
-      {message === "home" ? <WelcomeLumi /> : <Lumi pose={pose} className="w-16 sm:w-20" />}
-      <div className="min-w-0">
-        <p className="text-xs font-bold uppercase tracking-wide text-sky-700">Lumi</p>
-        <p className="font-bold leading-snug">{translated?.[0] ?? englishTitle}</p>
-        <p className="mt-1 text-sm leading-relaxed text-slate-700">{translated?.[1] ?? englishText}</p>
-      </div>
+    <aside ref={widget} aria-label="Lumi helper" className="lumi-widget" data-lumi-context={message}>
+      {open && (
+        <div id="lumi-guide-panel" className="lumi-panel">
+          <div className="lumi-panel-top">
+            <span className="lumi-label"><MessageCircle size={15} aria-hidden="true" /> Lumi</span>
+            <button type="button" className="lumi-close" onClick={closeGuide} aria-label="Minimize Lumi">
+              <X size={17} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="lumi-title">{translated?.[0] ?? englishTitle}</p>
+          <p className="lumi-description">{translated?.[1] ?? englishText}</p>
+        </div>
+      )}
+      <button
+        ref={launcher}
+        type="button"
+        className="lumi-launcher"
+        aria-label={open ? "Minimize Lumi helper" : "Open Lumi helper"}
+        aria-expanded={open}
+        aria-controls={open ? "lumi-guide-panel" : undefined}
+        onClick={() => setOpenChoice(!open)}
+      >
+        <Lumi pose={pose} className="lumi-mascot" />
+        {!open && <span className="lumi-launcher-label">Lumi</span>}
+      </button>
     </aside>
+  );
+}
+
+export function LumiAssistantProvider({ children }: { children: React.ReactNode }) {
+  const [message, setMessage] = useState<LumiMessage | null>(null);
+  return (
+    <LumiContext.Provider value={setMessage}>
+      {children}
+      <Suspense fallback={null}>
+        <LumiAssistant override={message} />
+      </Suspense>
+    </LumiContext.Provider>
   );
 }
