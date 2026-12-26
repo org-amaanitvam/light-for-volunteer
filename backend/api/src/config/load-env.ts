@@ -6,10 +6,17 @@ import * as path from 'path';
  * `app.module.ts`, `data-source.ts` and the seed scripts so that decorator-time
  * configuration (e.g. `@Throttle` limits on the auth controller) sees the values.
  *
- * Search order: `apps/api/.env` (local override) → repo root `.env`.
+ * Production URL defaults are loaded first in production. Then the
+ * current directory's `.env` and the repo root `.env` are loaded.
  * dotenv does not overwrite variables that are already set (e.g. in CI).
  */
 const candidates = [
+  ...(process.env.NODE_ENV === 'production'
+    ? [
+        path.resolve(process.cwd(), '.env.production'),
+        path.resolve(process.cwd(), 'backend/api/.env.production'),
+      ]
+    : []),
   path.resolve(process.cwd(), '.env'),
   path.resolve(process.cwd(), '../../.env'),
 ];

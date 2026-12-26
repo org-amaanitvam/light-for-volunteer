@@ -2,6 +2,23 @@
 
 The web and API are separate Node services in this monorepo. Deploy the repository root so npm workspaces and the lockfile are available. Use Node.js 24.9 or newer.
 
+## Production URLs
+
+The repository supplies these public URL defaults for production.
+
+| Service | Variable | Value |
+| --- | --- | --- |
+| Web | `NEXT_PUBLIC_API_URL` | `https://lfv-api.onrender.com/api` |
+| API | `WEB_ORIGIN` | `https://www.lightforvolunteer.org` |
+
+The defaults live in `apps/web/.env.production` and
+`backend/api/.env.production`. The API loads its file when
+`NODE_ENV=production`. Environment values set on the hosting service take
+precedence. Set separate values for staging as needed.
+
+Rebuild the web service and restart the API after changing these values.
+Local development continues to use the existing localhost configuration.
+
 ## Required production services
 
 - A managed PostgreSQL database reachable from the API service.
