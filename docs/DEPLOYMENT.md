@@ -25,7 +25,8 @@ Local development continues to use the existing localhost configuration.
 - Neon works through `DATABASE_URL`; the API prefers it over the separate database fields.
 - A public web origin and a public API origin with HTTPS.
 - Cloudflare R2 credentials scoped to the `light-for-volunteer` bucket.
-- Redis is optional; when `REDIS_URL` is empty the API uses its PostgreSQL refresh-session fallback.
+- Redis is optional; when `REDIS_URL` is empty the API uses its PostgreSQL refresh-session fallback and in-memory OTP rate limiting.
+- An HTTPS email API such as Resend or Brevo for OTP and notification delivery (SMTP ports are blocked on Render Free).
 
 ## Environment variables
 
@@ -42,7 +43,13 @@ Set these in the hosting provider’s secret/environment settings, not in source
 | `DATABASE_SYNC` | `false` |
 | `DATABASE_MIGRATIONS_RUN` | `false`; run migrations as a release step |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Separate random secrets, each at least 32 characters |
-| `REDIS_URL` | Managed Redis URL (`rediss://` where required), or blank |
+| `REDIS_URL` | Managed Redis URL (`rediss://` where required), or blank (OTP rate limiting then uses an in-memory fallback) |
+| `EMAIL_PROVIDER` | `resend` or `brevo` |
+| `EMAIL_API_KEY` | API key from the chosen email provider; set directly in the host, never in source control |
+| `EMAIL_FROM` | Verified sender address, e.g. `admin@lightforvolunteer.org` |
+| `EMAIL_FROM_NAME` | Sender display name, e.g. `Light For Volunteer` |
+| `OTP_HASH_SECRET` | Random secret of at least 32 characters for hashing OTPs (not a provider key) |
+| `OTP_TTL_SECONDS` | `300` |
 | `STORAGE_PROVIDER` | `r2` |
 | `R2_ACCOUNT_ID`, `R2_ENDPOINT`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 account, endpoint, bucket, and bucket-scoped credentials |
 | `R2_REGION` | `auto` |
@@ -107,7 +114,7 @@ The web production build and API production build are the deployment gates. The 
 
 The API checks for new matching drives on Mondays at 9 a.m. India time. Volunteers can opt into email and link or unlink WhatsApp from their dashboard. In-app recommendations and reports work independently of these delivery integrations.
 
-- For email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_USER`, and `EMAIL_PASS` on the API.
+- For email, set `EMAIL_PROVIDER` (`resend` or `brevo`), `EMAIL_API_KEY`, `EMAIL_FROM` (a verified sender such as `admin@lightforvolunteer.org`), and optionally `EMAIL_FROM_NAME`. Both providers send over HTTPS, so they work on Render Free where SMTP ports 25, 465, and 587 are blocked. Verify the sending domain with the provider and add its required DNS records; keep the existing Zoho MX and SPF records so `lightforvolunteer.org` mail still arrives at Zoho.
 - For WhatsApp, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_WHATSAPP_FROM` (for example, `whatsapp:+<country code and number>`). Set `TWILIO_WEBHOOK_URL` to the exact public HTTPS URL ending in `/api/engagement/whatsapp/webhook` and configure Twilio's incoming message webhook to POST to it.
 - Set `TWILIO_WHATSAPP_TEMPLATE_SID` to your approved template. Variable `{{1}}` receives the drive title and `{{2}}` receives the drive ID. Include instructions to reply `APPLY {{2}}` or `STOP`. Volunteers must send the link message from their WhatsApp number before receiving alerts or applying there.
 

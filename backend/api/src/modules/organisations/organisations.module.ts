@@ -7,7 +7,6 @@ import { User } from '../users/entities/user.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OrganisationsController } from './organisations.controller';
 import { OrganisationsService } from './organisations.service';
-import { OtpModule } from '../otp/otp.module';
 import { OrganisationDocumentsModule } from './organisation-documents.module';
 import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
 import { StorageModule } from '../storage/storage.module';
@@ -24,7 +23,6 @@ import { StorageModule } from '../storage/storage.module';
   OrganisationDocumentsModule,
   StorageModule,
   NotificationsModule,
-  OtpModule,
 ],
   controllers: [OrganisationsController],
   providers: [OrganisationsService],

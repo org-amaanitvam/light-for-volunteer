@@ -23,6 +23,10 @@ import { IsNull, MoreThan, Not, Repository } from 'typeorm';
 
 import { Otp } from '../../database/entities/otp.entity';
 import { EmailService } from '../email/email.service';
+import {
+  createOtpRateLimitStore,
+  type OtpRateLimitStore,
+} from './otp-rate-limit.store';
 
 import { SendOtpDto } from '../../dtos/otp/send-otp.dto';
 import { VerifyOtpDto } from '../../dtos/otp/verify-otp.dto';
@@ -43,6 +47,7 @@ export class OtpService {
   private readonly LOCKOUT_SECONDS = 900;
 
   private readonly hashSecret: string;
+  private readonly counters: OtpRateLimitStore;
 
   async consumeVerifiedOtp(email: string, purpose: string): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase();
@@ -103,16 +108,7 @@ export class OtpService {
     }
 
     this.hashSecret = secret;
-  }
-
-  private getRedis(): Redis {
-    if (!this.redis) {
-      throw new ServiceUnavailableException(
-        'OTP security service is temporarily unavailable',
-      );
-    }
-
-    return this.redis;
+    this.counters = createOtpRateLimitStore(this.redis, this.logger);
   }
 
   private hashOtp(
@@ -145,55 +141,29 @@ export class OtpService {
       .digest('hex');
   }
 
-  private async incrementCounter(
-    key: string,
-    ttlSeconds: number,
-  ): Promise<number> {
-    const redis = this.getRedis();
-
-    const result = await redis.eval(
-      `
-        local count = redis.call('INCR', KEYS[1])
-
-        if count == 1 then
-          redis.call('EXPIRE', KEYS[1], ARGV[1])
-        end
-
-        return count
-      `,
-      1,
-      key,
-      ttlSeconds,
-    );
-
-    return Number(result);
-  }
-
   private async enforceRateLimit(
-  key: string,
-  limit: number,
-  message: string,
-): Promise<void> {
-  const redis = this.getRedis();
-
-  const count = await this.incrementCounter(
-    key,
-    this.RATE_WINDOW_SECONDS,
-  );
-
-  if (count > limit) {
-    const ttl = await redis.ttl(key);
-
-    throw new HttpException(
-      {
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-        message,
-        retryAfter: Math.max(ttl, 1),
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
+    key: string,
+    limit: number,
+    message: string,
+  ): Promise<void> {
+    const count = await this.counters.increment(
+      key,
+      this.RATE_WINDOW_SECONDS,
     );
+
+    if (count > limit) {
+      const ttl = await this.counters.ttl(key);
+
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message,
+          retryAfter: Math.max(ttl, 1),
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
-}
 
   private getAccountKey(
     email: string,
@@ -208,14 +178,12 @@ export class OtpService {
   email: string,
   purpose: string,
 ): Promise<void> {
-  const redis = this.getRedis();
-
   const lockKey = `${this.getAccountKey(email, purpose)}:lock`;
 
-  const locked = await redis.exists(lockKey);
+  const locked = await this.counters.exists(lockKey);
 
   if (locked) {
-    const ttl = await redis.ttl(lockKey);
+    const ttl = await this.counters.ttl(lockKey);
 
     throw new HttpException(
       {
@@ -232,27 +200,20 @@ export class OtpService {
     email: string,
     purpose: string,
   ): Promise<number> {
-    const redis = this.getRedis();
-
     const accountKey = this.getAccountKey(email, purpose);
 
     const attemptsKey = `${accountKey}:failures`;
     const lockKey = `${accountKey}:lock`;
 
-    const attempts = await this.incrementCounter(
+    const attempts = await this.counters.increment(
       attemptsKey,
       this.LOCKOUT_SECONDS,
     );
 
     if (attempts >= this.MAX_ATTEMPTS) {
-      await redis.set(
-        lockKey,
-        '1',
-        'EX',
-        this.LOCKOUT_SECONDS,
-      );
+      await this.counters.set(lockKey, this.LOCKOUT_SECONDS);
 
-      await redis.del(attemptsKey);
+      await this.counters.del(attemptsKey);
     }
 
     return attempts;
@@ -262,11 +223,9 @@ export class OtpService {
     email: string,
     purpose: string,
   ): Promise<void> {
-    const redis = this.getRedis();
-
     const accountKey = this.getAccountKey(email, purpose);
 
-    await redis.del(
+    await this.counters.del(
       `${accountKey}:failures`,
       `${accountKey}:lock`,
     );

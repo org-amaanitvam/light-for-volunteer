@@ -100,7 +100,7 @@ const handleVerifyOtp = async () => {
     try {
       const result = await api.signup({
         name: name.trim(),
-        email,
+        email: email.trim(),
         password,
         role: "mentor",
         city: city.trim() || undefined,
