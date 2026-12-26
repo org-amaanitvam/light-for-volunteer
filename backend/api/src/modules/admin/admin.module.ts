@@ -15,6 +15,7 @@ import { OrganisationDocument } from '../../database/entities/organisation-docum
 import { OrganisationDocumentsModule } from '../organisations/organisation-documents.module';
 import { EmailModule } from '../email/email.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { User } from '../users/entities/user.entity';
 
 @Module({
  imports: [
@@ -26,6 +27,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     Review,
     Message,
     AuditLog,
+    User,
     Application,
     OrganisationDocument,
   ]),

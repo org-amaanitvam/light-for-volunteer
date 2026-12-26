@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -33,6 +34,7 @@ import { AuthService } from './services/auth.service';
 import { ExchangeService } from './services/exchange.service';
 import type { User } from '../users/entities/user.entity';
 import { LoginOtpDto } from '../../dtos/otp/login-otp.dto';
+import { ChangeAdminPasswordDto } from './dto/change-admin-password.dto';
 
 /** Stricter per-route limits for credential endpoints (env-configurable). */
 const authThrottle = {
@@ -208,6 +210,18 @@ async verifyLoginOtp(
   @ApiOperation({ summary: 'RBAC smoke target — admin role required' })
   adminPing() {
     return { ok: true, scope: 'admin' };
+  }
+
+  @Roles('admin')
+  @Patch('admin/password')
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change the current administrator password' })
+  changeAdminPassword(
+    @CurrentUser() user: JwtAccessPayload,
+    @Body() dto: ChangeAdminPasswordDto,
+  ) {
+    return this.auth.changeAdminPassword(user, dto.oldPassword, dto.newPassword);
   }
 
   private webOrigin(): string {
