@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -106,6 +107,35 @@ async completeLogin(user: User): Promise<AuthResponse> {
   return this.respond(user);
 }
 
+  async changeAdminPassword(
+    payload: JwtAccessPayload,
+    oldPassword: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    if (!payload.jti) {
+      throw new UnauthorizedException('Please sign in again to change your password');
+    }
+
+    const user = await this.users.findById(payload.sub);
+    if (!user || user.role !== 'admin') {
+      throw new UnauthorizedException('Administrator account no longer exists');
+    }
+    if (!(await this.sessions.getActive(user.id, payload.jti))) {
+      throw new UnauthorizedException('Session is no longer active; please sign in again');
+    }
+    if (!user.passwordHash || !(await argon2.verify(user.passwordHash, oldPassword))) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+    if (oldPassword === newPassword) {
+      throw new BadRequestException('New password must be different from the current password');
+    }
+
+    await this.users.updatePasswordHash(user.id, await argon2.hash(newPassword));
+    await this.sessions.revokeOthers(user.id, payload.jti);
+
+    return { message: 'Password updated successfully' };
+  }
+
   /**
    * Rotation with reuse detection:
    *
@@ -114,7 +144,8 @@ async completeLogin(user: User): Promise<AuthResponse> {
    * | active hash matches                | rotate (new pair, old → grace)      |
    * | grace hash matches                 | idempotent replay → same pair       |
    * | hash mismatch (active/grace)       | revoke ALL sessions → 401           |
-   * | valid signature, no record at all  | rotated beyond grace → revoke-all   |
+   * | known session beyond grace         | revoke ALL sessions                  |
+   * | revoked/unknown session             | 401 without affecting other sessions |
    */
   async refresh(
     payload: JwtRefreshPayload,
@@ -138,8 +169,9 @@ async completeLogin(user: User): Promise<AuthResponse> {
         throw new UnauthorizedException('Account no longer exists');
       }
 
-      const pair = await this.issueTokenPair(user);
-      await this.sessions.promoteToGrace(userId, jti, active, pair);
+      const nextJti = this.tokens.newTokenId();
+      const pair = await this.issueTokenPair(user, nextJti);
+      await this.sessions.promoteToGrace(userId, jti, active, pair, nextJti);
       return pair;
     }
 
@@ -155,10 +187,10 @@ async completeLogin(user: User): Promise<AuthResponse> {
       return grace.issued;
     }
 
-    // Signature was valid but no record exists: rotated away long ago (or
-    // evicted). Treat as stolen-token replay and kill every session.
-    await this.sessions.revokeAll(userId);
-    this.logger.warn(`Stale refresh token for user ${userId}; sessions revoked`);
+    if (await this.sessions.isKnown(userId, jti)) {
+      await this.sessions.revokeAll(userId);
+      this.logger.warn(`Stale refresh token for user ${userId}; sessions revoked`);
+    }
     throw new UnauthorizedException('Refresh token is no longer valid');
   }
 
@@ -220,10 +252,9 @@ async completeLogin(user: User): Promise<AuthResponse> {
     return role;
   }
 
-  private async issueTokenPair(user: User): Promise<TokenPair> {
-    const jti = this.tokens.newTokenId();
+  private async issueTokenPair(user: User, jti = this.tokens.newTokenId()): Promise<TokenPair> {
     const [accessToken, refreshToken] = await Promise.all([
-      this.tokens.signAccessToken(user),
+      this.tokens.signAccessToken(user, jti),
       this.tokens.signRefreshToken(user, jti),
     ]);
     await this.sessions.saveActive(user.id, jti, this.tokens.hash(refreshToken));

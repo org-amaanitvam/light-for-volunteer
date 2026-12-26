@@ -6,6 +6,8 @@ export interface JwtAccessPayload {
   email: string;
   role: Role;
   typ: 'access';
+  /** Refresh-session identifier shared with the paired refresh token. */
+  jti?: string;
 }
 
 /** Claims carried by the 7-day refresh token (rotation id via `jti`). */

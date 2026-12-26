@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
+
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -11,12 +13,24 @@ import { Response } from 'express';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
 import { ReviewOrganisationsDto } from '../../dtos/organisation/review-organisations.dto';
 import { ReviewOrganisationDocumentDto } from '../../dtos/organisation-document/review-organisation-document.dto';
+import { CreateAdminDto } from './dto/create-admin.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
 @Controller('admin')
 export class AdminController {
   constructor(private readonly service: AdminService) { }
+
+  @Roles('admin')
+  @Post('admins')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create an administrator account' })
+  createAdmin(
+    @CurrentUser('sub') adminId: string,
+    @Body() dto: CreateAdminDto,
+  ) {
+    return this.service.createAdmin(adminId, dto);
+  }
 
   @Public()
   @Get('ping')
