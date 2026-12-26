@@ -67,11 +67,12 @@ export class FallbackSessionStore implements SessionStore {
     jti: string,
     tokenHash: string,
     issued: TokenPair,
+    nextJti: string,
   ): Promise<void> {
     return this.viaPrimary(
       'promoteToGrace',
-      () => this.primary.promoteToGrace(userId, jti, tokenHash, issued),
-      () => this.secondary.promoteToGrace(userId, jti, tokenHash, issued),
+      () => this.primary.promoteToGrace(userId, jti, tokenHash, issued, nextJti),
+      () => this.secondary.promoteToGrace(userId, jti, tokenHash, issued, nextJti),
     );
   }
 
@@ -96,6 +97,22 @@ export class FallbackSessionStore implements SessionStore {
       'revokeAll',
       () => this.primary.revokeAll(userId),
       () => this.secondary.revokeAll(userId),
+    );
+  }
+
+  revokeOthers(userId: string, keepJti: string): Promise<void> {
+    return this.viaPrimary(
+      'revokeOthers',
+      () => this.primary.revokeOthers(userId, keepJti),
+      () => this.secondary.revokeOthers(userId, keepJti),
+    );
+  }
+
+  isKnown(userId: string, jti: string): Promise<boolean> {
+    return this.viaPrimary(
+      'isKnown',
+      () => this.primary.isKnown(userId, jti),
+      () => this.secondary.isKnown(userId, jti),
     );
   }
 }

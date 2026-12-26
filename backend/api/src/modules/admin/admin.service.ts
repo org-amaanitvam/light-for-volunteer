@@ -29,6 +29,8 @@ import { organisationRejectedTemplate } from '../email/templetes/organisation-re
 import { organisationInformationRequestedTemplate } from '../email/templetes/organisation-information-requested.template';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/enums/notification-type.enum';
+import * as argon2 from 'argon2';
+import { CreateAdminDto } from './dto/create-admin.dto';
 
 type OrganisationReviewAction =
   | 'approve'
@@ -67,6 +69,54 @@ export class AdminService {
 
     private readonly notificationsService: NotificationsService,
   ) { }
+
+  async createAdmin(adminId: string, dto: CreateAdminDto) {
+    const email = dto.email.toLowerCase().trim();
+    const passwordHash = await argon2.hash(dto.temporaryPassword);
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const users = manager.getRepository(User);
+        const audits = manager.getRepository(AuditLog);
+        const existing = await users.findOne({ where: { email } });
+        if (existing) {
+          throw new ConflictException('An account with this email already exists');
+        }
+
+        const created = await users.save(users.create({
+          name: dto.name.trim(),
+          email,
+          passwordHash,
+          role: 'admin',
+          phone: null,
+          city: null,
+          googleId: null,
+        }));
+
+        await audits.save(audits.create({
+          admin: { id: adminId } as User,
+          action: 'ADMIN_CREATED',
+          entity_type: 'admin',
+          entity_id: created.id,
+          details: { name: created.name, email: created.email },
+        }));
+
+        return {
+          id: created.id,
+          name: created.name,
+          email: created.email,
+          role: created.role,
+          createdAt: created.createdAt,
+        };
+      });
+    } catch (error) {
+      const code = (error as { driverError?: { code?: string } })?.driverError?.code;
+      if (code === '23505') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw error;
+    }
+  }
 
   //Implementation for Organisation Pending/Verification Service
   async getPendingOrganisations() {

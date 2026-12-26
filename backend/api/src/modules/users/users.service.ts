@@ -62,6 +62,10 @@ export class UsersService {
     return user;
   }
 
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.users.update({ id }, { passwordHash });
+  }
+
   /** Links a local account to a Google identity (first Google sign-in). */
   async attachGoogleId(id: string, googleId: string): Promise<User> {
     await this.users.update({ id }, { googleId });
