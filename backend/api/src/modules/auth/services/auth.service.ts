@@ -7,17 +7,22 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type { AuthResponse, AuthRole, AuthUserResponse, TokenPair } from '@lfv/types';
 import { DEFAULT_ROLE, isAuthRole } from '@lfv/types';
 import * as argon2 from 'argon2';
+import { AuditLog } from '../../../database/entities/audit-log.entity';
 import { User } from '../../users/entities/user.entity';
 import { UsersService } from '../../users/users.service';
+import type { AdminLoginDto } from '../dto/admin-login.dto';
 import type { LoginDto } from '../dto/login.dto';
 import type { SignupDto } from '../dto/signup.dto';
 import type {
   JwtAccessPayload,
   JwtRefreshPayload,
 } from '../interfaces/jwt-payload.interface';
+import { AdminLoginLockoutService } from './admin-login-lockout.service';
 import { SESSION_STORE, type SessionStore } from './session.store';
 import { ExchangeService } from './exchange.service';
 import { TokenService } from './token.service';
@@ -25,6 +30,8 @@ import { toAuthUserResponse } from '../utils/auth-user.mapper';
 
 const isUniqueViolation = (error: unknown): boolean =>
   (error as { driverError?: { code?: string } })?.driverError?.code === '23505';
+
+const ADMIN_INVALID_CREDENTIALS_MESSAGE = 'Invalid credentials';
 
 /**
  * Authentication business logic: password hashing, token pair issuance,
@@ -46,6 +53,8 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly exchangeCodes: ExchangeService,
     @Inject(SESSION_STORE) private readonly sessions: SessionStore,
+    @InjectRepository(AuditLog) private readonly auditLogs: Repository<AuditLog>,
+    private readonly adminLockout: AdminLoginLockoutService,
   ) {}
 
   // ---------------------------------------------------------------- public
@@ -82,30 +91,131 @@ export class AuthService {
   }
 
   async verifyCredentials(dto: LoginDto): Promise<User> {
-  const user = await this.users.findByEmail(dto.email);
+    const user = await this.users.findByEmail(dto.email);
 
-  if (!user || !user.passwordHash) {
-    await this.timingVerify(dto.password);
-    throw new UnauthorizedException('Invalid email or password');
+    if (!user || !user.passwordHash) {
+      await this.timingVerify(dto.password);
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const valid = await argon2.verify(user.passwordHash, dto.password);
+
+    if (!valid) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    return user;
   }
 
-  const valid = await argon2.verify(user.passwordHash, dto.password);
-
-  if (!valid) {
-    throw new UnauthorizedException('Invalid email or password');
+  async login(dto: LoginDto): Promise<AuthResponse> {
+    const user = await this.verifyCredentials(dto);
+    return this.respond(user);
   }
 
-  return user;
-}
+  async adminLogin(dto: AdminLoginDto, ipAddress: string): Promise<AuthResponse> {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const user = await this.users.findByEmail(normalizedEmail);
 
-async login(dto: LoginDto): Promise<AuthResponse> {
-  const user = await this.verifyCredentials(dto);
-  return this.respond(user);
-}
+    if (!user || user.role !== 'admin' || !user.passwordHash) {
+      await this.timingVerify(dto.password);
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        null,
+        user?.id ?? null,
+      );
+      throw new UnauthorizedException(ADMIN_INVALID_CREDENTIALS_MESSAGE);
+    }
 
-async completeLogin(user: User): Promise<AuthResponse> {
-  return this.respond(user);
-}
+    let locked: boolean;
+    try {
+      locked = await this.adminLockout.isLocked(user.id);
+    } catch (error) {
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        user.id,
+        user.id,
+      );
+      throw error;
+    }
+
+    if (locked) {
+      await this.timingVerify(dto.password);
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        user.id,
+        user.id,
+      );
+      throw new UnauthorizedException(ADMIN_INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    const valid = await argon2.verify(user.passwordHash, dto.password);
+    if (!valid) {
+      try {
+        await this.adminLockout.recordFailure(user.id);
+      } catch (error) {
+        await this.recordAdminAudit(
+          'admin login failed',
+          ipAddress,
+          normalizedEmail,
+          user.id,
+          user.id,
+        );
+        throw error;
+      }
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        user.id,
+        user.id,
+      );
+      throw new UnauthorizedException(ADMIN_INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    let allowed: boolean;
+    try {
+      allowed = await this.adminLockout.clearIfNotLocked(user.id);
+    } catch (error) {
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        user.id,
+        user.id,
+      );
+      throw error;
+    }
+
+    if (!allowed) {
+      await this.recordAdminAudit(
+        'admin login failed',
+        ipAddress,
+        normalizedEmail,
+        user.id,
+        user.id,
+      );
+      throw new UnauthorizedException(ADMIN_INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    await this.recordAdminAudit(
+      'admin login success',
+      ipAddress,
+      normalizedEmail,
+      user.id,
+      user.id,
+    );
+    return this.respond(user);
+  }
+
+  async completeLogin(user: User): Promise<AuthResponse> {
+    return this.respond(user);
+  }
 
   async changeAdminPassword(
     payload: JwtAccessPayload,
@@ -241,6 +351,33 @@ async completeLogin(user: User): Promise<AuthResponse> {
   }
 
   // --------------------------------------------------------------- private
+
+  private async recordAdminAudit(
+    action: 'admin login success' | 'admin login failed',
+    ipAddress: string,
+    email: string,
+    adminId: string | null,
+    entityId: string | null,
+  ): Promise<void> {
+    const timestamp = new Date().toISOString();
+    const record = this.auditLogs.create({
+      admin: adminId ? ({ id: adminId } as User) : null,
+      action,
+      entity_type: 'admin',
+      entity_id: entityId,
+      details: {
+        email,
+        ip: ipAddress,
+        timestamp,
+      },
+    });
+
+    await this.auditLogs.save(record).catch((err: unknown) => {
+      this.logger.warn(
+        `Failed to write audit log (${action}): ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+  }
 
   private resolveSelfAssignableRole(role: string | undefined): AuthRole {
     if (!role) return DEFAULT_ROLE;

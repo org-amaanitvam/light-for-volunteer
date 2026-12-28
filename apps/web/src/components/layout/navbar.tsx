@@ -13,6 +13,7 @@ import {
   Building2,
   Users,
   Languages,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -48,8 +49,11 @@ export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authDropdownOpen, setAuthDropdownOpen] = useState(false);
   const [joinDisclosureOpen, setJoinDisclosureOpen] = useState(false);
+  const [loginDisclosureOpen, setLoginDisclosureOpen] = useState(false);
+  const [mobileLoginOpen, setMobileLoginOpen] = useState(false);
 
   const joinDisclosureRef = useRef<HTMLDivElement>(null);
+  const loginDisclosureRef = useRef<HTMLDivElement>(null);
   const authDropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdowns on outside click or Escape key
@@ -63,6 +67,13 @@ export function Navbar() {
       }
 
       if (
+        loginDisclosureRef.current &&
+        !loginDisclosureRef.current.contains(e.target as Node)
+      ) {
+        setLoginDisclosureOpen(false);
+      }
+
+      if (
         authDropdownRef.current &&
         !authDropdownRef.current.contains(e.target as Node)
       ) {
@@ -73,7 +84,9 @@ export function Navbar() {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         setJoinDisclosureOpen(false);
+        setLoginDisclosureOpen(false);
         setAuthDropdownOpen(false);
+        setMobileLoginOpen(false);
         setMobileMenuOpen(false);
       }
     }
@@ -230,17 +243,83 @@ export function Navbar() {
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              <Link
-                href="/login"
-                className="font-semibold text-[#335577] hover:text-[#0369a1] text-sm px-3.5 py-2 rounded-xl hover:bg-[#f4f9ff] transition-colors"
-              >
-                {t("login")}
-              </Link>
+              <div className="relative" ref={loginDisclosureRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginDisclosureOpen((prev) => !prev);
+                    setJoinDisclosureOpen(false);
+                  }}
+                  aria-expanded={loginDisclosureOpen}
+                  aria-controls="login-disclosure-panel"
+                  className="inline-flex items-center justify-center gap-1.5 font-semibold text-[#335577] hover:text-[#0369a1] text-sm h-10 px-3.5 rounded-xl hover:bg-[#f4f9ff] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1] cursor-pointer"
+                >
+                  {t("login")}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      loginDisclosureOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {loginDisclosureOpen && (
+                  <div
+                    id="login-disclosure-panel"
+                    className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl border border-[#bae6fd] p-2 shadow-xl z-50 animate-in fade-in duration-150 text-[#0f2a43]"
+                  >
+                    <ul className="space-y-1">
+                      <li>
+                        <Link
+                          href="/login"
+                          onClick={() => setLoginDisclosureOpen(false)}
+                          className="flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-[#f4f9ff] transition-colors text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
+                        >
+                          <div className="p-1 rounded-lg bg-[#e0f2fe] text-[#0369a1] mt-0.5 shrink-0 group-hover:bg-[#0369a1] group-hover:text-white transition-colors">
+                            <User className="w-3.5 h-3.5" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-[#0f2a43] group-hover:text-[#0369a1]">
+                              Login
+                            </div>
+                            <div className="text-[11px] text-[#5a7b9d]">
+                              Volunteers, organisations &amp; mentors
+                            </div>
+                          </div>
+                        </Link>
+                      </li>
+
+                      <li>
+                        <Link
+                          href="/admin/login"
+                          onClick={() => setLoginDisclosureOpen(false)}
+                          className="flex items-start gap-2.5 p-2.5 rounded-xl hover:bg-[#f4f9ff] transition-colors text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
+                        >
+                          <div className="p-1 rounded-lg bg-[#0c4a6e] text-[#e0f2fe] mt-0.5 shrink-0 group-hover:bg-[#075985] transition-colors">
+                            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-[#0f2a43] group-hover:text-[#0369a1]">
+                              Admin Login
+                            </div>
+                            <div className="text-[11px] text-[#5a7b9d]">
+                              Platform administrator sign in
+                            </div>
+                          </div>
+                        </Link>
+                      </li>
+                    </ul>
+                  </div>
+                )}
+              </div>
 
               <div className="relative" ref={joinDisclosureRef}>
                 <button
                   type="button"
-                  onClick={() => setJoinDisclosureOpen((prev) => !prev)}
+                  onClick={() => {
+                    setJoinDisclosureOpen((prev) => !prev);
+                    setLoginDisclosureOpen(false);
+                  }}
                   aria-expanded={joinDisclosureOpen}
                   aria-controls="join-disclosure-panel"
                   className="inline-flex items-center justify-center rounded-xl text-sm font-bold h-10 px-4 bg-[#0369a1] hover:bg-[#075985] text-white shadow-xs gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1] cursor-pointer transition-colors"
@@ -415,13 +494,57 @@ export function Navbar() {
               </div>
             ) : (
               <>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center py-2.5 px-4 rounded-xl border border-[#bae6fd] bg-white hover:bg-[#f4f9ff] text-[#0f2a43] text-sm font-semibold transition-colors"
-                >
-                  {t("login")}
-                </Link>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobileLoginOpen((prev) => !prev)}
+                    aria-expanded={mobileLoginOpen}
+                    aria-controls="mobile-login-options"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-[#bae6fd] bg-white hover:bg-[#f4f9ff] text-[#0f2a43] text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1] cursor-pointer"
+                  >
+                    {t("login")}
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#0369a1] transition-transform duration-150 ${
+                        mobileLoginOpen ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {mobileLoginOpen && (
+                    <ul
+                      id="mobile-login-options"
+                      className="rounded-xl border border-[#bae6fd] bg-[#f4f9ff] p-1.5 space-y-1"
+                    >
+                      <li>
+                        <Link
+                          href="/login"
+                          onClick={() => {
+                            setMobileLoginOpen(false);
+                            setMobileMenuOpen(false);
+                          }}
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#0f2a43] hover:bg-white hover:text-[#0369a1] transition-colors"
+                        >
+                          <User className="w-4 h-4 text-[#0369a1]" aria-hidden="true" />
+                          Login
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          href="/admin/login"
+                          onClick={() => {
+                            setMobileLoginOpen(false);
+                            setMobileMenuOpen(false);
+                          }}
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold text-[#0f2a43] hover:bg-white hover:text-[#0369a1] transition-colors"
+                        >
+                          <ShieldCheck className="w-4 h-4 text-[#0c4a6e]" aria-hidden="true" />
+                          Admin Login
+                        </Link>
+                      </li>
+                    </ul>
+                  )}
+                </div>
 
                 <Link
                   href="/signup/volunteer"

@@ -1,9 +1,11 @@
-import { Inject, Injectable, Module, OnModuleDestroy, Optional } from '@nestjs/common';
+import { Inject, Injectable, Module, OnModuleDestroy, Optional, forwardRef } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import { Redis as RedisClient } from 'ioredis';
+import { AuditLog } from '../../database/entities/audit-log.entity';
 import { UsersModule } from '../users/users.module';
 import { UsersService } from '../users/users.service';
 import { AuthController } from './auth.controller';
@@ -12,9 +14,9 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { JwtRefreshGuard } from './guards/jwt-refresh.guard';
 import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { AdminLoginLockoutService } from './services/admin-login-lockout.service';
 import { ExchangeService } from './services/exchange.service';
 import { FallbackSessionStore } from './services/fallback-session.store';
-import { forwardRef } from '@nestjs/common';
 import { OtpModule } from '../otp/otp.module';
 import {
   PostgresSessionStore,
@@ -100,16 +102,18 @@ class RedisLifecycle implements OnModuleDestroy {
  */
 @Module({
   imports: [
-  UsersModule,
-  JwtModule.register({ global: true }),
-  forwardRef(() => OtpModule),
-],
+    UsersModule,
+    TypeOrmModule.forFeature([AuditLog]),
+    JwtModule.register({ global: true }),
+    forwardRef(() => OtpModule),
+  ],
   controllers: [AuthController],
   providers: [
     redisClientProvider,
     sessionStoreProvider,
     RedisLifecycle,
     AuthService,
+    AdminLoginLockoutService,
     TokenService,
     ExchangeService,
     JwtStrategy,
@@ -123,6 +127,6 @@ class RedisLifecycle implements OnModuleDestroy {
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [AuthService, SESSION_STORE, REDIS_CLIENT, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard],
+  exports: [AuthService, AdminLoginLockoutService, SESSION_STORE, REDIS_CLIENT, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}
