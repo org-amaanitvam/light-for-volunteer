@@ -19,6 +19,7 @@ import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from './decorators/roles.decorator';
+import { AdminLoginDto } from './dto/admin-login.dto';
 import { ExchangeCodeDto } from './dto/exchange-code.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -44,6 +45,14 @@ const authThrottle = {
   },
 };
 
+/** Slightly tighter throttle for admin login while still allowing 5 wrong attempts. */
+const adminLoginThrottle = {
+  default: {
+    ttl: (Number(process.env.THROTTLE_ADMIN_LOGIN_TTL) || 60) * 1000,
+    limit: Number(process.env.THROTTLE_ADMIN_LOGIN_LIMIT) || 6,
+  },
+};
+
 type RequestWithUser = Request & { user?: User };
 
 @ApiTags('auth')
@@ -63,76 +72,83 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Local registration (volunteer | organisation | mentor)' })
   async signup(@Body() dto: SignupDto) {
-  await this.otpService.consumeVerifiedOtp(dto.email, 'registration');
+    await this.otpService.consumeVerifiedOtp(dto.email, 'registration');
 
-  return this.auth.signup(dto);
-}
+    return this.auth.signup(dto);
+  }
 
   @Public()
-@Post('login')
-@Throttle(authThrottle)
-@HttpCode(HttpStatus.OK)
-@ApiOperation({ summary: 'Email + password login - sends OTP' })
-async login(
-  @Body() dto: LoginDto,
-  @Req() request: Request,
-) {
-  const user = await this.auth.verifyCredentials(dto);
+  @Post('login')
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Email + password login - sends OTP' })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() request: Request,
+  ) {
+    const user = await this.auth.verifyCredentials(dto);
 
-  const ip =
-    request.ip ||
-    request.socket.remoteAddress ||
-    'unknown';
+    const ip = this.extractClientIp(request);
 
-  await this.otpService.sendOtp(
-    {
-      email: user.email,
-      purpose: 'login',
-    },
-    ip,
-  );
+    await this.otpService.sendOtp(
+      {
+        email: user.email,
+        purpose: 'login',
+      },
+      ip,
+    );
 
-  return {
-    requiresOtp: true,
-    message: 'Login OTP sent successfully',
-  };
-}
+    return {
+      requiresOtp: true,
+      message: 'Login OTP sent successfully',
+    };
+  }
 
-@Public()
-@Post('login/verify-otp')
-@Throttle(authThrottle)
-@HttpCode(HttpStatus.OK)
-@ApiOperation({ summary: 'Verify login OTP and complete login' })
-async verifyLoginOtp(
-  @Body() dto: LoginOtpDto,
-  @Req() request: Request,
-) {
-  const user = await this.auth.verifyCredentials({
-    email: dto.email,
-    password: dto.password,
-  });
+  @Public()
+  @Post('admin/login')
+  @Throttle(adminLoginThrottle)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin email + password login with lockout and audit logging' })
+  async adminLogin(
+    @Body() dto: AdminLoginDto,
+    @Req() request: Request,
+  ) {
+    const ip = this.extractClientIp(request);
+    return this.auth.adminLogin(dto, ip);
+  }
 
-  const ip =
-    request.ip ||
-    request.socket.remoteAddress ||
-    'unknown';
-
-  await this.otpService.verifyOtp(
-    {
+  @Public()
+  @Post('login/verify-otp')
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify login OTP and complete login' })
+  async verifyLoginOtp(
+    @Body() dto: LoginOtpDto,
+    @Req() request: Request,
+  ) {
+    const user = await this.auth.verifyCredentials({
       email: dto.email,
-      code: dto.code,
-      purpose: 'login',
-    },
-    ip,
-  );
+      password: dto.password,
+    });
 
-  await this.otpService.consumeVerifiedOtp(
-    user.email,
-    'login',
-  );
+    const ip = this.extractClientIp(request);
 
-  return this.auth.completeLogin(user);
-}
+    await this.otpService.verifyOtp(
+      {
+        email: dto.email,
+        code: dto.code,
+        purpose: 'login',
+      },
+      ip,
+    );
+
+    await this.otpService.consumeVerifiedOtp(
+      user.email,
+      'login',
+    );
+
+    return this.auth.completeLogin(user);
+  }
 
   @Public()
   @UseGuards(JwtRefreshGuard)
@@ -222,6 +238,15 @@ async verifyLoginOtp(
     @Body() dto: ChangeAdminPasswordDto,
   ) {
     return this.auth.changeAdminPassword(user, dto.oldPassword, dto.newPassword);
+  }
+
+  private extractClientIp(request: Request): string {
+    const forwarded = request.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
+      const first = forwarded.split(',')[0]?.trim();
+      if (first) return first;
+    }
+    return request.ip || request.socket?.remoteAddress || 'unknown';
   }
 
   private webOrigin(): string {

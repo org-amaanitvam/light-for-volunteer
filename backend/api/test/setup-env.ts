@@ -20,6 +20,8 @@ if (!process.env.DATABASE_NAME.endsWith('_test')) {
 process.env.REFRESH_GRACE_SECONDS = '2';
 process.env.THROTTLE_AUTH_LIMIT = '1000';
 process.env.THROTTLE_AUTH_TTL = '60';
+process.env.THROTTLE_ADMIN_LOGIN_LIMIT = '1000';
+process.env.THROTTLE_ADMIN_LOGIN_TTL = '60';
 process.env.THROTTLE_GLOBAL_LIMIT = '10000';
 process.env.JWT_ACCESS_SECRET ||= 'test-access-secret-0123456789abcdef';
 process.env.JWT_REFRESH_SECRET ||= 'test-refresh-secret-0123456789abcdef';

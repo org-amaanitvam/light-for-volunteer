@@ -362,7 +362,11 @@ class ApiClient {
       headers,
     });
 
-    if (response.status === 401 && tokens?.refreshToken && !endpoint.includes("/auth/refresh")) {
+    const isCredentialEndpoint =
+      endpoint.includes("/auth/refresh") ||
+      endpoint.includes("/auth/login") ||
+      endpoint.includes("/auth/admin/login");
+    if (response.status === 401 && tokens?.refreshToken && !isCredentialEndpoint) {
       const refreshed = await this.refreshToken(tokens.refreshToken);
       if (refreshed) {
         headers["Authorization"] = `Bearer ${refreshed.accessToken}`;
@@ -441,6 +445,30 @@ public async verifyLoginOtp(
   }>("/auth/login/verify-otp", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+
+  this.setTokens({
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
+  });
+  this.setUser(res.user);
+
+  return res;
+}
+
+public async adminLogin(
+  payload: LoginPayload,
+): Promise<{ user: UserProfile; accessToken: string; refreshToken: string }> {
+  const res = await this.request<{
+    user: UserProfile;
+    accessToken: string;
+    refreshToken: string;
+  }>("/auth/admin/login", {
+    method: "POST",
+    body: JSON.stringify({
+      email: payload.email,
+      password: payload.password,
+    }),
   });
 
   this.setTokens({
