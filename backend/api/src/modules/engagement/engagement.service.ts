@@ -134,7 +134,7 @@ export class EngagementService {
 
   @Cron('0 9 * * 1', { timeZone: 'Asia/Kolkata', waitForCompletion: true })
   async sendWeeklyRecommendations() {
-    const emailEnabled = Boolean(this.config.get('SMTP_HOST') && this.config.get('EMAIL_USER'));
+    const emailEnabled = this.email.isConfigured();
     const from = this.config.get<string>('TWILIO_WHATSAPP_FROM');
     const account = this.config.get<string>('TWILIO_ACCOUNT_SID');
     const auth = this.config.get<string>('TWILIO_AUTH_TOKEN');

@@ -1,8 +1,17 @@
 import React from "react";
-import { BookOpen, Calendar, Clock, ArrowRight } from "lucide-react";
+import {
+  BookOpen,
+  Calendar,
+  Clock,
+  ArrowRight,
+  Download,
+  FileText,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
+import { cn } from "@/lib/utils";
 
 const ARTICLES = [
   {
@@ -34,6 +43,25 @@ const ARTICLES = [
     date: "Sep 15, 2026",
     readTime: "6 min read",
     author: "Karan Mehta, Tech For Good",
+  },
+];
+
+const HANDBOOK_EDITIONS = [
+  {
+    title: "Illustrated Edition",
+    description: "With Lumi and field photos",
+    href: "/resources/volunteer-handbook-illustrated.pdf",
+    fileName: "Light-for-Volunteer-Handbook-Illustrated-Edition.pdf",
+    pages: 27,
+    size: "3.5 MB",
+  },
+  {
+    title: "Leadership Edition",
+    description: "Includes the leadership team page",
+    href: "/resources/volunteer-handbook-leadership.pdf",
+    fileName: "Light-for-Volunteer-Handbook-Leadership-Edition.pdf",
+    pages: 28,
+    size: "3.5 MB",
   },
 ];
 
@@ -96,7 +124,7 @@ export default function BlogPage() {
               </h2>
               <p className="mt-3 text-sm text-[#335577] leading-relaxed">
                 Download our comprehensive handbook covering codes of conduct, field safety guidelines,
-                effective community communication, and step-by-step badge tracking.
+                effective community communication, and step-by-step badge tracking — available in two editions.
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-[#5a7b9d]">
                 <span className="flex items-center gap-1.5 font-medium">
@@ -105,6 +133,46 @@ export default function BlogPage() {
                 <span className="flex items-center gap-1.5 font-medium">
                   <Clock className="w-3.5 h-3.5 text-[#0369a1]" /> Free Download
                 </span>
+              </div>
+
+              <div className="mt-7 border-t border-[#bae6fd]/80 pt-6">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#0f2a43]">
+                  <FileText className="w-4 h-4 text-[#0369a1]" />
+                  Download the handbook
+                </div>
+                <p className="mt-1 text-xs text-[#5a7b9d]">
+                  Choose the edition you prefer.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {HANDBOOK_EDITIONS.map((edition) => (
+                    <a
+                      key={edition.href}
+                      href={edition.href}
+                      download={edition.fileName}
+                      aria-label={`Download the ${edition.title} of the Volunteer Handbook (PDF, ${edition.pages} pages, ${edition.size})`}
+                      className={cn(
+                        buttonVariants({ variant: "outline" }),
+                        "h-auto justify-start gap-3 whitespace-normal rounded-2xl px-4 py-3 text-left"
+                      )}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e0f2fe] text-[#0369a1]">
+                        <Download className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold text-[#0f2a43]">
+                          {edition.title}
+                        </span>
+                        <span className="block text-[11px] font-medium text-[#5a7b9d]">
+                          {edition.description}
+                        </span>
+                        <span className="block text-[11px] font-semibold text-[#0369a1]">
+                          PDF · {edition.pages} pages · {edition.size}
+                        </span>
+                      </span>
+                    </a>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

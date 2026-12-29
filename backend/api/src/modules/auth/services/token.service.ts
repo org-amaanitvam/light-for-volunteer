@@ -37,12 +37,13 @@ export class TokenService {
     this.refreshTtl = config.get<string>('auth.refresh.ttl') ?? '7d';
   }
 
-  signAccessToken(user: SignableUser): Promise<string> {
+  signAccessToken(user: SignableUser, jti = this.newTokenId()): Promise<string> {
     const payload: JwtAccessPayload = {
       sub: user.id,
       email: user.email,
       role: user.role,
       typ: 'access',
+      jti,
     };
     return this.jwt.signAsync(payload, {
       secret: this.accessSecret,

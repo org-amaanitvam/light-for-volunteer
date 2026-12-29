@@ -163,3 +163,144 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #7dd3fc;
 }
+
+/* Floating Lumi assistant */
+.lumi-art { display: block; flex-shrink: 0; overflow: visible; }
+.lumi-widget {
+  position: fixed;
+  z-index: 45;
+  left: max(1rem, env(safe-area-inset-left));
+  bottom: max(4rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .6rem;
+  max-width: calc(100vw - 2rem);
+  color: #0b2a6b;
+}
+
+.lumi-widget[data-lumi-context^="drive"] {
+  z-index: 60;
+}
+
+.lumi-panel {
+  position: relative;
+  width: min(19rem, calc(100vw - 2rem));
+  padding: .85rem 1rem 1rem;
+  border: 1px solid #c8def7;
+  border-radius: 1.25rem 1.25rem 1.25rem .45rem;
+  background: linear-gradient(145deg, #fff 45%, #f0f8ff);
+  box-shadow: 0 8px 28px #0b2a6b24, 0 2px 6px #0b2a6b0d;
+  animation: lumi-arrive .22s ease-out;
+}
+
+.lumi-panel::after {
+  content: "";
+  position: absolute;
+  left: 1.6rem;
+  bottom: -.38rem;
+  width: .7rem;
+  height: .7rem;
+  transform: rotate(45deg);
+  background: #f6fbff;
+  border-right: 1px solid #c8def7;
+  border-bottom: 1px solid #c8def7;
+}
+
+.lumi-panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .4rem;
+}
+
+.lumi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #075985;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.lumi-close, .lumi-launcher {
+  cursor: pointer;
+}
+
+.lumi-close {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  color: #475569;
+}
+
+.lumi-close:hover { background: #e0f2fe; }
+
+.lumi-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.lumi-description {
+  margin: .3rem 0 0;
+  color: #334155;
+  font-size: .82rem;
+  line-height: 1.5;
+}
+
+.lumi-launcher {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem;
+  border: 1px solid #b9dafa;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #e0f2fe, #fff 65%, #fff4d6);
+  box-shadow: 0 5px 18px #0b2a6b26;
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+
+.lumi-launcher:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px #0b2a6b36;
+}
+
+.lumi-mascot { width: 4.4rem; height: auto; }
+
+.lumi-launcher-label {
+  padding-right: .65rem;
+  color: #075985;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.lumi-close:focus-visible, .lumi-launcher:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: 3px;
+}
+
+@keyframes lumi-arrive {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 639px) {
+  .lumi-widget {
+    left: max(.65rem, env(safe-area-inset-left));
+    bottom: max(3.5rem, env(safe-area-inset-bottom));
+  }
+  .lumi-mascot { width: 3.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lumi-panel { animation: none; }
+  .lumi-launcher { transition: none; }
+}

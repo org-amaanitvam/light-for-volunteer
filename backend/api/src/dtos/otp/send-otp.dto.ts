@@ -4,6 +4,7 @@ export const OTP_PURPOSES = [
   'registration',
   'password_reset',
   'email_change',
+  'login',
 ] as const;
 
 export class SendOtpDto {

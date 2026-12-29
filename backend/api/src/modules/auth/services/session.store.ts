@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type { TokenPair } from '@lfv/types';
 import type Redis from 'ioredis';
 import { UsersService } from '../../users/users.service';
@@ -28,10 +29,13 @@ export interface SessionStore {
     jti: string,
     tokenHash: string,
     issued: TokenPair,
+    nextJti: string,
   ): Promise<void>;
   getGrace(userId: string, jti: string): Promise<GraceRecord | null>;
   revoke(userId: string, jti: string): Promise<void>;
   revokeAll(userId: string): Promise<void>;
+  revokeOthers(userId: string, keepJti: string): Promise<void>;
+  isKnown(userId: string, jti: string): Promise<boolean>;
   close?(): Promise<void>;
 }
 
@@ -84,6 +88,7 @@ export class RedisSessionStore implements SessionStore {
     jti: string,
     tokenHash: string,
     issued: TokenPair,
+    _nextJti: string,
   ): Promise<void> {
     // NX keeps the first replay record when two tabs rotate concurrently.
     await this.redis.set(
@@ -94,7 +99,6 @@ export class RedisSessionStore implements SessionStore {
       'NX',
     );
     await this.redis.del(this.activeKey(userId, jti));
-    await this.redis.srem(this.indexKey(userId), jti);
   }
 
   async getGrace(userId: string, jti: string): Promise<GraceRecord | null> {
@@ -125,6 +129,22 @@ export class RedisSessionStore implements SessionStore {
     // window and cannot resurrect a session — their active jti is gone.
   }
 
+  async revokeOthers(userId: string, keepJti: string): Promise<void> {
+    const index = this.indexKey(userId);
+    const members = await this.redis.smembers(index);
+    const others = members.filter((member) => member !== keepJti);
+    const keys = others.flatMap((member) => [
+      this.activeKey(userId, member),
+      this.graceKey(userId, member),
+    ]);
+    if (keys.length > 0) await this.redis.del(...keys);
+    if (others.length > 0) await this.redis.srem(index, ...others);
+  }
+
+  async isKnown(userId: string, jti: string): Promise<boolean> {
+    return (await this.redis.sismember(this.indexKey(userId), jti)) === 1;
+  }
+
   async close(): Promise<void> {
     await this.redis.quit();
   }
@@ -142,29 +162,59 @@ export class PostgresSessionStore implements SessionStore {
 
   constructor(private readonly users: UsersService) {}
 
-  async saveActive(userId: string, _jti: string, tokenHash: string): Promise<void> {
-    await this.users.setRefreshTokenHash(userId, tokenHash);
+  async saveActive(userId: string, jti: string, tokenHash: string): Promise<void> {
+    await this.users.setRefreshTokenHash(userId, `${jti}:${tokenHash}`);
   }
 
-  async getActive(userId: string, _jti: string): Promise<string | null> {
+  async getActive(userId: string, jti: string): Promise<string | null> {
     const user = await this.users.findById(userId);
-    return user?.refreshTokenHash ?? null;
+    const stored = user?.refreshTokenHash;
+    if (!stored) return null;
+    const separator = stored.indexOf(':');
+    // Accept hashes created by older deployments until those sessions rotate.
+    if (separator === -1) return stored;
+    return stored.slice(0, separator) === jti ? stored.slice(separator + 1) : null;
   }
 
-  async promoteToGrace(): Promise<void> {
-    // No grace in DB mode — the subsequent saveActive overwrite already
-    // invalidates the old hash (documented limitation).
+  async promoteToGrace(
+    userId: string,
+    _jti: string,
+    _tokenHash: string,
+    issued: TokenPair,
+    nextJti: string,
+  ): Promise<void> {
+    // PostgreSQL keeps only the newly issued refresh token, without a grace record.
+    const nextHash = createHash('sha256').update(issued.refreshToken).digest('hex');
+    await this.users.setRefreshTokenHash(userId, `${nextJti}:${nextHash}`);
   }
 
   async getGrace(): Promise<GraceRecord | null> {
     return null;
   }
 
-  async revoke(userId: string, _jti: string): Promise<void> {
-    await this.users.setRefreshTokenHash(userId, null);
+  async revoke(userId: string, jti: string): Promise<void> {
+    const user = await this.users.findById(userId);
+    const stored = user?.refreshTokenHash;
+    if (!stored || stored.startsWith(`${jti}:`) || !stored.includes(':')) {
+      await this.users.setRefreshTokenHash(userId, null);
+    }
   }
 
   async revokeAll(userId: string): Promise<void> {
     await this.users.setRefreshTokenHash(userId, null);
+  }
+
+  async revokeOthers(userId: string, keepJti: string): Promise<void> {
+    const user = await this.users.findById(userId);
+    const stored = user?.refreshTokenHash;
+    if (stored && !stored.startsWith(`${keepJti}:`)) {
+      await this.users.setRefreshTokenHash(userId, null);
+    }
+  }
+
+  async isKnown(userId: string, jti: string): Promise<boolean> {
+    const user = await this.users.findById(userId);
+    const stored = user?.refreshTokenHash;
+    return stored ? stored.startsWith(`${jti}:`) || !stored.includes(':') : false;
   }
 }

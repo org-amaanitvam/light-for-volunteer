@@ -198,14 +198,6 @@ export default function DisclaimerPage() {
 
           <div className="mt-5 space-y-4">
             <a
-              href="mailto:contactus@amaanitvam.org"
-              className="flex items-center gap-3 text-sm font-medium text-blue-700 hover:underline"
-            >
-              <Mail size={19} />
-              contactus@amaanitvam.org
-            </a>
-
-            <a
               href="mailto:admin@lightforvolunteer.org"
               className="flex items-center gap-3 text-sm font-medium text-blue-700 hover:underline"
             >
@@ -214,11 +206,11 @@ export default function DisclaimerPage() {
             </a>
 
             <a
-              href="tel:+919899923266"
+              href="tel:+919315829752"
               className="flex items-center gap-3 text-sm font-medium text-blue-700 hover:underline"
             >
               <Phone size={19} />
-              +91 9899923266
+              +91 93158 29752
             </a>
           </div>
         </section>

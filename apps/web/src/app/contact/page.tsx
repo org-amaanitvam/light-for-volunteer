@@ -74,10 +74,10 @@ export default function ContactPage() {
                     <h3 className="text-sm font-bold text-[#0f2a43]">Email Us</h3>
                     <p className="text-xs text-[#5a7b9d] mt-1">Our support team replies within 24h</p>
                     <a
-                      href="mailto:lightofvolunteer@gmail.com"
+                      href="mailto:admin@lightforvolunteer.org"
                       className="text-xs font-semibold text-[#0369a1] hover:underline mt-2 inline-block"
                     >
-                      lightofvolunteer@gmail.com
+                      admin@lightforvolunteer.org
                     </a>
                   </div>
                 </div>
@@ -94,10 +94,10 @@ export default function ContactPage() {
                     <h3 className="text-sm font-bold text-[#0f2a43]">Call Us</h3>
                     <p className="text-xs text-[#5a7b9d] mt-1">Mon-Fri from 9am to 6pm IST</p>
                     <a
-                      href="tel:+919876543210"
+                      href="tel:+919315829752"
                       className="text-xs font-semibold text-[#0369a1] hover:underline mt-2 inline-block tabular-nums"
                     >
-                      +91 98765 43210
+                      +91 93158 29752
                     </a>
                   </div>
                 </div>

@@ -78,7 +78,7 @@ export class ApplicationsController {
   @HttpCode(HttpStatus.CREATED)
   create(@CurrentUser() user: JwtAccessPayload, @Body() dto: CreateApplicationDto) {
     // Access tokens identify users with `sub` (rather than `id`).
-    const volunteerId = user?.sub || (user as any)?.id;
+    const volunteerId = user.sub;
     return this.service.create(volunteerId, dto);
   }
 

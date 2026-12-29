@@ -1,13 +1,20 @@
 node_modules/
 dist/
 .next/
+out/
+build/
 coverage/
+*.tsbuildinfo
+next-env.d.ts
 *.log
 npm-debug.log*
 
 .env
 .env.*
 !.env.example
+# These two files contain public deployment URL defaults only.
+!apps/web/.env.production
+!backend/api/.env.production
 
 .DS_Store
 Thumbs.db

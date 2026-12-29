@@ -79,14 +79,10 @@ export const envValidationSchema = Joi.object({
   R2_BUCKET_NAME: Joi.string().min(3).required(),
   R2_ACCESS_KEY_ID: Joi.string().min(1).required(),
   R2_SECRET_ACCESS_KEY: Joi.string().min(1).required(),
-  SMTP_HOST: Joi.string().allow('').optional(),
-  SMTP_PORT: Joi.number().port().default(587),
-  SMTP_SECURE: Joi.boolean()
-    .truthy('true')
-    .falsy('false')
-    .default(false),
-  EMAIL_USER: Joi.string().allow('').optional(),
-  EMAIL_PASS: Joi.string().allow('').optional(),
+  EMAIL_PROVIDER: Joi.string().valid('resend', 'brevo').allow('').optional(),
+  EMAIL_API_KEY: Joi.string().allow('').optional(),
+  EMAIL_FROM: Joi.string().email().allow('').optional(),
+  EMAIL_FROM_NAME: Joi.string().allow('').optional(),
 
   OTP_HASH_SECRET: Joi.string().min(32).required(),
   OTP_TTL_SECONDS: Joi.number().integer().positive().default(300),

@@ -14,6 +14,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import {
+  FaInstagram,
+  FaLinkedinIn,
+} from "react-icons/fa";
+
 export function Footer() {
   const { language } = useLanguage();
 
@@ -93,6 +98,13 @@ export function Footer() {
       location: "ନୂଆଦିଲ୍ଲୀ ଓ ସମଗ୍ର ଭାରତ",
       instagram: "ଇନ୍‌ଷ୍ଟାଗ୍ରାମରେ Light For Volunteer କୁ ଅନୁସରଣ କରନ୍ତୁ",
       linkedin: "ଲିଙ୍କ୍‌ଡଇନ୍‌ରେ Light For Volunteer କୁ ଅନୁସରଣ କରନ୍ତୁ",
+      legal: "ନୀତି ଓ ଆଇନଗତ ସୂଚନା",
+      privacyPolicy: "ଗୋପନୀୟତା ନୀତି",
+      terms: "ନିୟମ ଓ ସର୍ତ୍ତାବଳୀ",
+      ngoVerification: "NGO ଯାଞ୍ଚ ନିର୍ଦ୍ଦେଶାବଳୀ",
+      safetyConduct: "ସ୍ୱେଚ୍ଛାସେବକ ସୁରକ୍ଷା ଓ ଆଚରଣ ବିଧି",
+      grievance: "ଅଭିଯୋଗ ସମାଧାନ ନୀତି",
+      disclaimer: "ଅସ୍ୱୀକାରୋକ୍ତି",
       copyright: "© 2026 Light For Volunteer। ଅମାନିତ୍ୱମ ଫାଉଣ୍ଡେସନର ଏକ ପଦକ୍ଷେପ।",
       platform: "ସାମାଜିକ ସେବା ପାଇଁ ଯାଞ୍ଚିତ ମଞ୍ଚ",
     },
@@ -133,17 +145,19 @@ export function Footer() {
 
             {/* Official Social Links */}
             <div className="flex items-center gap-3 pt-2">
+
+              {/* Instagram */}
               <a
-                href="https://www.instagram.com/lightofvolunteer?mdxt=dHZuMWNjbGgxYW9l"
+                href="https://www.instagram.com/lightofvolunteer"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
                 aria-label={t.instagram}
               >
-                <Globe className="w-4 h-4" />
-                <span className="sr-only">Instagram</span>
+                <FaInstagram className="w-4 h-4" />
               </a>
 
+              {/* LinkedIn */}
               <a
                 href="https://www.linkedin.com/company/light-of-volunteer/"
                 target="_blank"
@@ -151,9 +165,31 @@ export function Footer() {
                 className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]"
                 aria-label={t.linkedin}
               >
-                <Share2 className="w-4 h-4" />
-                <span className="sr-only">LinkedIn</span>
+                <FaLinkedinIn className="w-4 h-4" />
               </a>
+
+              {/* Share Website */}
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = window.location.href;
+
+                  if (navigator.share) {
+                    await navigator.share({
+                      title: "Light For Volunteer",
+                      url,
+                    });
+                  } else {
+                    await navigator.clipboard.writeText(url);
+                    alert("Website link copied!");
+                  }
+                }}
+                className="w-9 h-9 rounded-full bg-white border border-[#bae6fd] flex items-center justify-center text-[#0369a1] hover:bg-[#0369a1] hover:text-white transition-colors shadow-sm"
+                aria-label="Share website"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+
             </div>
           </div>
 
@@ -237,20 +273,20 @@ export function Footer() {
               <li className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-[#0369a1] shrink-0" />
                 <a
-                  href="mailto:lightofvolunteer@gmail.com"
+                  href="mailto:admin@lightforvolunteer.org"
                   className="hover:text-[#0369a1] transition-colors break-all"
                 >
-                  lightofvolunteer@gmail.com
+                  admin@lightforvolunteer.org
                 </a>
               </li>
 
               <li className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-[#0369a1] shrink-0" />
                 <a
-                  href="tel:+919891757935"
+                  href="tel:+919315829752"
                   className="hover:text-[#0369a1] transition-colors"
                 >
-                  +91 98917 57935
+                  +91 93158 29752
                 </a>
               </li>
             </ul>

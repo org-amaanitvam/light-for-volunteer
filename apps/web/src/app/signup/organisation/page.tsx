@@ -1,5 +1,6 @@
 "use client";
 
+import { LumiGuide } from "@/components/lumi/lumi-guide";
 import React, { useState, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -17,6 +18,8 @@ import {
   ChevronRight,
   HelpCircle,
 } from "lucide-react";
+import { api } from "@/lib/api";
+import { useAuth } from "@/context/auth-context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -55,19 +58,19 @@ interface OrganisationFormData {
 
 const REQUIRED_DOCUMENTS: Record<OrganisationType, { key: string; label: string; accept: string }[]> = {
   ngo: [
-    { key: "registrationCertificate", label: "Registration Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "pan", label: "PAN Card", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "12a", label: "12A Registration", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "80g", label: "80G Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "darpanId", label: "NGO Darpan ID", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "registrationCertificate", label: "Registration Certificate", accept: ".pdf" },
+    { key: "pan", label: "PAN Card", accept: ".pdf" },
+    { key: "12a", label: "12A Registration", accept: ".pdf" },
+    { key: "80g", label: "80G Certificate", accept: ".pdf" },
+    { key: "darpanId", label: "NGO Darpan ID", accept: ".pdf" },
   ],
   company: [
-    { key: "cin", label: "CIN Certificate", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "gstOrPan", label: "GST or PAN", accept: ".pdf,.jpg,.jpeg,.png" },
-    { key: "authorisationLetter", label: "Authorisation Letter", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "cin", label: "CIN Certificate", accept: ".pdf" },
+    { key: "gstOrPan", label: "GST or PAN", accept: ".pdf" },
+    { key: "authorisationLetter", label: "Authorisation Letter", accept: ".pdf" },
   ],
   institution: [
-    { key: "affiliationProof", label: "Affiliation Proof", accept: ".pdf,.jpg,.jpeg,.png" },
+    { key: "affiliationProof", label: "Affiliation Proof", accept: ".pdf" },
   ],
 };
 
@@ -112,7 +115,13 @@ export default function OrganisationSignupPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
+  const { setUser } = useAuth();
+  const [signupCompleted, setSignupCompleted] = useState(false);
+  const [profileCreated, setProfileCreated] = useState(false);
+  const [logoStorageKey, setLogoStorageKey] = useState<string | undefined>();
+  const [uploadedDocumentKeys, setUploadedDocumentKeys] = useState<Record<string, string>>({});
 
   const requiredDocs = form.type ? REQUIRED_DOCUMENTS[form.type] : [];
 
@@ -164,6 +173,7 @@ export default function OrganisationSignupPage() {
     if (currentStep === "otp") {
       if (!otpSent) newErrors.otp = "OTP has not been sent yet";
       else if (!otpCode || otpCode.length !== 6) newErrors.otp = "Please enter the 6-digit OTP";
+      else if (!otpVerified) newErrors.otp = "Please verify the OTP before continuing";
     }
 
     if (currentStep === "consent") {
@@ -172,7 +182,7 @@ export default function OrganisationSignupPage() {
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [form, requiredDocs, otpCode, otpSent, consentChecked]);
+  }, [form, requiredDocs, otpCode, otpSent, otpVerified, consentChecked]);
 
   // -------------------------------------------------------------------------
   // Handlers
@@ -181,6 +191,11 @@ export default function OrganisationSignupPage() {
   const handleInputChange = (key: keyof OrganisationFormData, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: "" }));
+    if (key === "email") {
+      setOtpCode("");
+      setOtpSent(false);
+      setOtpVerified(false);
+    }
   };
 
   const handleFileChange = (key: string, file: File | null) => {
@@ -214,16 +229,18 @@ export default function OrganisationSignupPage() {
   };
 
   const sendOtp = async () => {
+    const email = form.email.trim();
+    if (!email) {
+      setSubmitError("Please enter your official email address first.");
+      return;
+    }
+
     setLoading(true);
     setSubmitError(null);
     try {
-      // Call backend OTP send endpoint (to be implemented by backend team)
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/auth/send-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.email, purpose: "organisation_signup" }),
-      });
-      if (!res.ok) throw new Error("Failed to send OTP");
+      await api.sendOtp({ email, purpose: "registration" });
+      setOtpCode("");
+      setOtpVerified(false);
       setOtpSent(true);
       setStep("otp");
     } catch (err) {
@@ -233,47 +250,175 @@ export default function OrganisationSignupPage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateStep("consent")) return;
+  const verifyOtp = async () => {
+    if (otpVerified) {
+      setStep("consent");
+      return;
+    }
+    if (!otpCode || otpCode.length !== 6) {
+      setSubmitError("Please enter the 6-digit OTP.");
+      setErrors((prev) => ({ ...prev, otp: "Please enter the 6-digit OTP" }));
+      return;
+    }
 
     setLoading(true);
     setSubmitError(null);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/auth/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.contactPerson,
-          email: form.email,
-          password: form.password,
-          role: "organisation",
-          phone: form.phone || undefined,
-          city: form.city || undefined,
-          orgName: form.orgName,
-          registrationType: form.registrationType,
-          registrationId: form.registrationId,
-          darpanId: form.darpanId,
-          cin: form.cin,
-          gstOrPan: form.gstOrPan,
-          affiliationProof: form.affiliationProof,
-          website: form.website || undefined,
-          about: form.about || undefined,
-        }),
+      await api.verifyOtp({
+        email: form.email.trim(),
+        code: otpCode,
+        purpose: "registration",
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || "Failed to register organisation");
-      }
-
-      setStep("success");
+      setOtpVerified(true);
+      setErrors((prev) => ({ ...prev, otp: "" }));
+      setStep("consent");
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to register organisation. Please try again.");
+      setSubmitError(err instanceof Error ? err.message : "Failed to verify OTP. Please try again.");
     } finally {
       setLoading(false);
     }
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!validateStep("consent")) return;
+
+  setLoading(true);
+  setSubmitError(null);
+
+  try {
+    if (!otpVerified) {
+      setSubmitError("Please verify your email with OTP before continuing.");
+      setStep("otp");
+      return;
+    }
+
+    // 1. Create the organisation user account
+    if (!signupCompleted) {
+    const signupResult = await api.signup({
+    name: form.contactPerson,
+    email: form.email.trim(),
+    password: form.password,
+    role: "organisation",
+    phone: form.phone || undefined,
+    city: form.city || undefined,
+  });
+
+    setUser(signupResult.user);
+    setSignupCompleted(true);
+  }
+
+    // 2. Upload organisation logo
+    let logoUrl: string | undefined = logoStorageKey;
+
+    if (form.logoFile && !logoUrl) {
+    logoUrl = await api.uploadOrganisationLogo(form.logoFile);
+    setLogoStorageKey(logoUrl);
+    }
+
+    // 3. Upload verification documents
+    const documentTypeMap: Record<string, string> = {
+      registrationCertificate: "registration_certificate",
+      pan: "pan_certificate",
+      "12a": "certificate_12a",
+      "80g": "certificate_80g",
+      darpanId: "darpan_id",
+      cin: "cin_certificate",
+      gstOrPan: "gst_certificate",
+      authorisationLetter: "authorisation_letter",
+      affiliationProof: "affiliation_proof",
+    };
+
+    const uploadedDocuments: {
+      documentType: string;
+      storageKey: string;
+      originalFileName: string;
+      mimeType: string;
+      fileSize: number;
+    }[] = [];
+
+    for (const doc of requiredDocs) {
+      const file = form.documentFiles?.[doc.key];
+
+      if (!file) {
+        throw new Error(`${doc.label} is required.`);
+      }
+
+      let storageKey = uploadedDocumentKeys[doc.key];
+
+      if (!storageKey) {
+      storageKey = await api.uploadVerificationDocument(file);
+
+      setUploadedDocumentKeys((prev) => ({
+      ...prev,
+      [doc.key]: storageKey,
+    }));
+  }
+
+      uploadedDocuments.push({
+        documentType: documentTypeMap[doc.key],
+        storageKey,
+        originalFileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+      });
+    }
+
+    // 4. Create organisation profile
+    const registrationType =
+      form.type === "ngo"
+        ? form.registrationType
+        : form.type === "company"
+          ? "company"
+          : "institution";
+
+    const registrationCertificate = uploadedDocuments.find(
+      (doc) => doc.documentType === "registration_certificate",
+    );
+
+    if (!profileCreated) {
+    await api.createMyOrganisation({
+    orgName: form.orgName,
+    about: form.about || undefined,
+    website: form.website || undefined,
+    registrationType,
+    registrationId: form.registrationId || undefined,
+    logoUrl,
+    verificationDocUrl:
+      registrationCertificate?.storageKey ||
+      uploadedDocuments[0]?.storageKey,
+  });
+
+  setProfileCreated(true);
+}
+
+    // 5. Attach documents to organisation profile
+    const existingDocuments = await api.getMyOrganisationDocuments();
+
+    const existingDocumentTypes = new Set(
+      existingDocuments.map((document) => document.documentType),
+    );
+
+    for (const document of uploadedDocuments) {
+      if (existingDocumentTypes.has(document.documentType)) {
+        continue;
+      }
+
+      await api.attachMyOrganisationDocument(document);
+
+      existingDocumentTypes.add(document.documentType);
+    }
+        setStep("success");
+      } catch (err) {
+        setSubmitError(
+          err instanceof Error
+            ? err.message
+            : "Failed to register organisation. Please try again.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
 
   const progress = (() => {
     const steps: FormStep[] = ["type", "details", "documents", "otp", "consent"];
@@ -711,13 +856,24 @@ export default function OrganisationSignupPage() {
         </div>
         <h2 className="text-2xl font-bold text-slate-900">Verify Email</h2>
         <p className="mt-2 text-sm text-slate-500">
-          We&rsquo;ve sent a 6-digit OTP to <span className="font-medium">{form.email}</span>
+          {otpSent ? (
+            <>
+              We&rsquo;ve sent a 6-digit OTP to{" "}
+              <span className="font-medium">{form.email.trim()}</span>
+            </>
+          ) : (
+            <>
+              We&rsquo;ll send a 6-digit OTP to{" "}
+              <span className="font-medium">{form.email.trim()}</span>
+            </>
+          )}
         </p>
       </div>
 
       {!otpSent ? (
         <div className="text-center py-10">
           <Button
+            type="button"
             onClick={sendOtp}
             loading={loading}
             variant="gradient"
@@ -725,31 +881,24 @@ export default function OrganisationSignupPage() {
           >
             Send OTP
           </Button>
-          {submitError && (
-            <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-              {submitError}
-            </div>
-          )}
         </div>
       ) : (
         <>
           <div className="space-y-4">
             <OTPInput
               value={otpCode}
-              onChange={setOtpCode}
+              onChange={(value) => {
+                setOtpCode(value);
+                setOtpVerified(false);
+              }}
             />
-            {submitError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-                {submitError}
-              </div>
-            )}
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Didn&rsquo;t receive the code?</span>
               <Button
                 type="button"
                 variant="link"
                 onClick={sendOtp}
-                loading={loading && otpSent}
+                loading={loading}
                 className="px-0 py-0 text-sky-600 hover:text-sky-700 underline text-xs"
               >
                 Resend OTP
@@ -768,14 +917,8 @@ export default function OrganisationSignupPage() {
             <Button
               type="button"
               variant="gradient"
-              onClick={() => {
-                if (!otpCode || otpCode.length !== 6) {
-                  setErrors((prev) => ({ ...prev, otp: "Please enter the 6-digit OTP" }));
-                  return;
-                }
-                setErrors((prev) => ({ ...prev, otp: "" }));
-                goToNextStep();
-              }}
+              onClick={verifyOtp}
+              loading={loading}
               className="text-sm"
             >
               Next <ArrowRight className="w-4 h-4 ml-1.5" />
@@ -830,7 +973,7 @@ export default function OrganisationSignupPage() {
           </div>
           <p className="text-xs text-slate-500">
             For any grievances during registration or verification, contact
-            <span className="font-medium">support@amaanitvam.org</span>
+            <span className="font-medium">admin@lightforvolunteer.org</span>
           </p>
         </div>
 
@@ -882,6 +1025,7 @@ export default function OrganisationSignupPage() {
 
   const renderStepSuccess = () => (
     <div className="text-center py-12">
+      <LumiGuide message="organisationSubmitted" />
       <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center text-green-600 mx-auto mb-6">
         <CheckCircle className="w-8 h-8" />
       </div>
@@ -924,6 +1068,7 @@ export default function OrganisationSignupPage() {
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-sky-50/50 via-white to-sky-50/30">
       <div className="max-w-2xl w-full">
+        {step !== "success" && <LumiGuide message={step === "type" ? "organisation" : step === "details" ? "organisationDetails" : step === "documents" ? "documents" : step === "otp" ? (otpSent ? "organisationOtpSent" : "organisationOtp") : "organisationConsent"} />}
         {/* Progress bar */}
         <div className="w-full h-1 bg-slate-100 rounded-full mb-8 overflow-hidden">
           <div
@@ -1117,7 +1262,10 @@ interface OTPInputProps {
 }
 
 function OTPInput({ value, onChange }: OTPInputProps) {
-  const digits = value.replace(/\D/g, "").slice(0, 6).padEnd(6, "").split("");
+  const digits = Array.from(
+  { length: 6 },
+  (_, i) => value.replace(/\D/g, "").slice(0, 6)[i] ?? ""
+);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const index = parseInt(e.currentTarget.id.split("-")[1], 10);
@@ -1155,7 +1303,20 @@ function OTPInput({ value, onChange }: OTPInputProps) {
           onChange={handleChange}
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
-          className="w-10 h-11 rounded-xl border text-center text-lg font-mono text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 text-center"
+          style={{
+              display: "block",
+              width: "42px",
+              height: "46px",
+              border: "2px solid #94a3b8",
+              borderRadius: "10px",
+              backgroundColor: "#ffffff",
+              color: "#1e293b",
+              textAlign: "center",
+              fontSize: "18px",
+              fontFamily: "monospace",
+              opacity: 1,
+              visibility: "visible",
+            }}
           autoComplete="one-time-code"
         />
       ))}

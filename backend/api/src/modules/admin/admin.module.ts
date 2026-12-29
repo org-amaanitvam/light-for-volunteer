@@ -11,10 +11,15 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { StorageModule } from '../storage/storage.module';
 import { Application } from '../../database/entities/application.entity';
+import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
+import { OrganisationDocumentsModule } from '../organisations/organisation-documents.module';
 import { EmailModule } from '../email/email.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { User } from '../users/entities/user.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([
+ imports: [
+  TypeOrmModule.forFeature([
     Organisation,
     OrganisationMember,
     Opportunity,
@@ -22,13 +27,16 @@ import { EmailModule } from '../email/email.module';
     Review,
     Message,
     AuditLog,
-    Application
+    User,
+    Application,
+    OrganisationDocument,
   ]),
   StorageModule,
-  EmailModule
-  ],
-  controllers: [AdminController],
-  providers: [AdminService],
+  OrganisationDocumentsModule,
+  EmailModule,
+  NotificationsModule,
+],
+ controllers: [AdminController],
+ providers: [AdminService],
 })
-
-export class AdminModule { }
+export class AdminModule {}

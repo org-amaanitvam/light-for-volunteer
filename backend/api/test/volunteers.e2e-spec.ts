@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { VolunteerProfile } from '../src/database/entities/volunteer-profile.entity';
+import { EmailService } from '../src/modules/email/email.service';
 
 const PASSWORD = 'Sup3rSecret!pass';
 const rand = () => Math.random().toString(36).slice(2, 10);
@@ -13,14 +14,32 @@ describe('Volunteers (e2e)', () => {
   let app: INestApplication;
   let server: ReturnType<INestApplication['getHttpServer']>;
   let dataSource: DataSource;
+  let capturedOtp: string | undefined;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+const moduleBuilder = Test.createTestingModule({
+  imports: [AppModule],
+});
+
+moduleBuilder.overrideProvider(EmailService).useValue({
+  sendEmail: async (params: { text: string }) => {
+    const match = params.text.match(/\b\d{6}\b/);
+
+    if (!match) {
+      throw new Error('OTP not found in test email');
+    }
+
+    capturedOtp = match[0];
+  },
+});
+
+const moduleRef = await moduleBuilder.compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
     );
+    app.getHttpAdapter().getInstance().set('trust proxy', true);
     await app.init();
     server = app.getHttpServer();
     dataSource = app.get(DataSource);
@@ -30,17 +49,61 @@ describe('Volunteers (e2e)', () => {
     await app?.close();
   });
 
-  const signup = async (label: string, role: 'volunteer' | 'organisation' = 'volunteer') => {
-    const response = await request(server)
-      .post('/api/auth/signup')
-      .send({ name: `E2E ${label}`, email: uniqueEmail(label), password: PASSWORD, role })
-      .expect(201);
+  let testIpCounter = 1;
 
-    return {
-      token: response.body.accessToken as string,
-      userId: response.body.user.id as string,
-    };
+const verifyRegistrationOtp = async (email: string) => {
+  capturedOtp = undefined;
+  const testIp = `10.0.0.${testIpCounter++}`;
+
+  await request(server)
+    .post('/api/otp/send')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      purpose: 'registration',
+    })
+    .expect(200);
+
+  const code = capturedOtp;
+
+  if (!code) {
+    throw new Error('Test OTP was not captured');
+  }
+
+  await request(server)
+    .post('/api/otp/verify')
+    .set('x-forwarded-for', testIp)
+    .send({
+      email,
+      code,
+      purpose: 'registration',
+    })
+    .expect(200);
+};
+
+  const signup = async (
+  label: string,
+  role: 'volunteer' | 'organisation' = 'volunteer',
+) => {
+  const email = uniqueEmail(label);
+
+  await verifyRegistrationOtp(email);
+
+  const response = await request(server)
+    .post('/api/auth/signup')
+    .send({
+      name: `E2E ${label}`,
+      email,
+      password: PASSWORD,
+      role,
+    })
+    .expect(201);
+
+  return {
+    token: response.body.accessToken as string,
+    userId: response.body.user.id as string,
   };
+};
 
   const asUser = (token: string) => ({ Authorization: `Bearer ${token}` });
 

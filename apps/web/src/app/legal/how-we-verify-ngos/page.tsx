@@ -382,14 +382,6 @@ export default function HowWeVerifyPage() {
           <div className="mt-3 space-y-2">
             <p>
               <a
-                href="mailto:contactus@amaanitvam.org"
-                className="font-semibold text-[#0369a1] hover:underline"
-              >
-                contactus@amaanitvam.org
-              </a>
-            </p>
-            <p>
-              <a
                 href="mailto:admin@lightforvolunteer.org"
                 className="font-semibold text-[#0369a1] hover:underline"
               >
@@ -397,7 +389,7 @@ export default function HowWeVerifyPage() {
               </a>
             </p>
             <p className="text-sm text-[#52718e]">
-              Phone: +91 9899923266
+              Phone: +91 93158 29752
             </p>
           </div>
 
