@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { Navbar } from "@/components/layout/navbar";
-import { Footer } from "@/components/layout/footer";
-import { ChatWindow } from "@/components/chat/chat-window";
-import { LumiAssistantProvider } from "@/components/lumi/lumi-guide";
+import { Suspense } from "react";
 import { AuthProvider } from "@/context/auth-context";
 import { LanguageProvider } from "@/context/language-context";
-import { Suspense } from "react";
+import { SiteChrome } from "@/components/layout/site-chrome";
 
 const inter = localFont({
   src: "./fonts/inter-latin.woff2",
@@ -52,26 +49,11 @@ export default function RootLayout({
 
         <AuthProvider>
           <LanguageProvider>
-            <Suspense
-              fallback={
-                <div className="h-16 sm:h-18 border-b border-[#bae6fd]/80 bg-white" />
-              }
-            >
-              <Navbar />
-            </Suspense>
-
-            <LumiAssistantProvider>
-              <main
-                id="main-content"
-                tabIndex={-1}
-                className="flex-1 outline-none"
-              >
+            <Suspense fallback={<main className="flex-1" />}>
+              <SiteChrome>
                 {children}
-              </main>
-            </LumiAssistantProvider>
-
-            <Footer />
-            <ChatWindow />
+              </SiteChrome>
+            </Suspense>
           </LanguageProvider>
         </AuthProvider>
       </body>
