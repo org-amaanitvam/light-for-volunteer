@@ -436,31 +436,6 @@ public async verifyOtp(payload: {
 }
 
 // Admin Login API
-public async adminLogin(
-  payload: LoginPayload
-): Promise<{
-  user: UserProfile;
-  accessToken: string;
-  refreshToken: string;
-}> {
-  const res = await this.request<{
-    user: UserProfile;
-    accessToken: string;
-    refreshToken: string;
-  }>("/auth/admin/login", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-
-  this.setTokens({
-    accessToken: res.accessToken,
-    refreshToken: res.refreshToken,
-  });
-
-  this.setUser(res.user);
-
-  return res;
-}
 
 
 
