@@ -1,3 +1,4 @@
+import { ReviewOrganisationMemberDto } from '../../dtos/organisation/review-organisation-member.dto';
 import {
   BadRequestException,
   ConflictException,
@@ -14,6 +15,9 @@ import { OrganisationMemberStatus } from '../../database/enums/organisation-memb
 import { VerificationStatus } from '../../database/enums/verification-status.enum';
 import { CreateOrganisationDto } from '../../dtos/organisation/create-organisation.dto';
 import { UpdateOrganisationDto } from '../../dtos/organisation/update-organisation.dto';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../../database/enums/notification-type.enum';
+import { TransferOwnershipDto } from '../../dtos/organisation/transfer-ownership.dto';
 import { User } from '../users/entities/user.entity';
 import { OrganisationDocument } from '../../database/entities/organisation-document.entity';
 import { OrganisationDocumentsService } from './organisation-documents.service';
@@ -21,8 +25,6 @@ import { OrganisationDocumentStatus } from '../../database/enums/organisation-do
 import { OrganisationAccessService } from './organisation-access.service';
 import { StorageService } from '../storage/storage.service';
 import type { JwtAccessPayload } from '../auth/interfaces/jwt-payload.interface';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../../database/enums/notification-type.enum';
 
 type OrganisationOwnerResponse = {
   id: string;
@@ -69,28 +71,23 @@ type OrganisationChanges = {
 @Injectable()
 export class OrganisationsService {
   constructor(
-  @InjectRepository(Organisation)
-  private readonly organisations: Repository<Organisation>,
-
-  @InjectRepository(OrganisationMember)
-  private readonly members: Repository<OrganisationMember>,
-
-  @InjectRepository(Review)
-  private readonly reviews: Repository<Review>,
-
-  @InjectRepository(User)
-  private readonly users: Repository<User>,
-
-  @InjectRepository(OrganisationDocument)
-  private readonly organisationDocuments: Repository<OrganisationDocument>,
-
-  private readonly organisationDocumentsService: OrganisationDocumentsService,
-  private readonly dataSource: DataSource,
-  private readonly organisationAccess: OrganisationAccessService,
-  private readonly storage: StorageService,
-
-  private readonly notificationsService: NotificationsService,
-) {}
+    private readonly dataSource: DataSource,
+    @InjectRepository(Organisation)
+    private readonly organisations: Repository<Organisation>,
+    @InjectRepository(OrganisationMember)
+    private readonly members: Repository<OrganisationMember>,
+    @InjectRepository(Review)
+    private readonly reviews: Repository<Review>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    @InjectRepository(OrganisationDocument)
+    private readonly organisationDocuments: Repository<OrganisationDocument>,
+    private readonly organisationDocumentsService: OrganisationDocumentsService,
+    private readonly organisationAccess: OrganisationAccessService,
+    private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   async create(
     userId: string,
@@ -287,19 +284,42 @@ export class OrganisationsService {
     return this.toOwnerResponse(updated, userId);
   }
 
+
+  async getPendingRequests(organisationId: string, ownerId: string) {
+    const ownerMembership = await this.members.findOne({
+      where: {
+        organisation: { id: organisationId },
+        user: { id: ownerId },
+        role: OrganisationMemberRole.OWNER,
+        status: OrganisationMemberStatus.APPROVED,
+      },
+    });
+
+    if (!ownerMembership) throw new NotFoundException('Organisation not found');
+
+    const pendingMembers = await this.members.find({
+      where: {
+        organisation: { id: organisationId },
+        status: OrganisationMemberStatus.PENDING,
+      },
+      relations: { user: true },
+    });
+
+    return pendingMembers.map((member) => ({
+      membershipId: member.id,
+      userId: member.user.id,
+      name: member.user.name,
+      email: member.user.email,
+      jobTitle: member.jobTitle,
+      status: member.status,
+    }));
+  }
+
   async getPublicOrganisations(): Promise<OrganisationPublicResponse[]> {
     const organisations = await this.organisations.find({
-      where: {
-        verification_status: VerificationStatus.VERIFIED,
-      },
-      relations: {
-        members: {
-          user: true,
-        },
-      },
-      order: {
-        org_name: 'ASC',
-      },
+      where: { verification_status: VerificationStatus.VERIFIED },
+      relations: { members: { user: true } },
+      order: { org_name: 'ASC' },
     });
 
     return Promise.all(
@@ -311,9 +331,7 @@ export class OrganisationsService {
         )?.user?.id;
 
         if (!ownerId) {
-          throw new NotFoundException(
-            'Verified organisation has no approved owner',
-          );
+          throw new NotFoundException('Verified organisation has no approved owner');
         }
 
         return this.toPublicResponse(organisation, ownerId);
@@ -321,12 +339,7 @@ export class OrganisationsService {
     );
   }
 
-
-  async requestMembership(
-    organisationId: string,
-    userId: string,
-  ) {
-    // 1. Check whether the organisation exists and is verified
+  async requestMembership(organisationId: string, userId: string) {
     const organisation = await this.organisations.findOne({
       where: {
         id: organisationId,
@@ -334,11 +347,8 @@ export class OrganisationsService {
       },
     });
 
-    if (!organisation) {
-      throw new NotFoundException('Verified organisation not found');
-    }
+    if (!organisation) throw new NotFoundException('Verified organisation not found');
 
-    // 2. Check whether the user already has a membership
     const existingMembership = await this.members.findOne({
       where: {
         organisation: { id: organisationId },
@@ -346,10 +356,8 @@ export class OrganisationsService {
       },
     });
 
-    if (existingMembership) {
-      throw new ConflictException('Membership already exists');
-    }
-    // 3. Create a pending membership request
+    if (existingMembership) throw new ConflictException('Membership already exists');
+
     const membership = this.members.create({
       organisation,
       user: { id: userId },
@@ -367,9 +375,7 @@ export class OrganisationsService {
         role: OrganisationMemberRole.OWNER,
         status: OrganisationMemberStatus.APPROVED,
       },
-      relations: {
-        user: true,
-      },
+      relations: { user: true },
     });
 
     if (owner) {
@@ -382,6 +388,7 @@ export class OrganisationsService {
         referenceType: 'organisation_membership',
       });
     }
+
     return {
       id: saved.id,
       organisationId,
@@ -393,12 +400,8 @@ export class OrganisationsService {
 
   async getMyMemberships(userId: string) {
     const memberships = await this.members.find({
-      where: {
-        user: { id: userId },
-      },
-      relations: {
-        organisation: true,
-      },
+      where: { user: { id: userId } },
+      relations: { organisation: true },
     });
 
     return memberships.map((membership) => ({
@@ -411,30 +414,19 @@ export class OrganisationsService {
     }));
   }
 
-
   async getPendingMembershipRequests(userId: string) {
-    // 1. Find the organisation owned by the logged-in user
     const organisation = await this.findByOwner(userId);
+    if (!organisation) throw new NotFoundException('Organisation not found');
 
-    if (!organisation) {
-      throw new NotFoundException('Organisation not found');
-    }
-
-    // 2. Fetch pending membership requests
     const requests = await this.members.find({
       where: {
         organisation: { id: organisation.id },
         status: OrganisationMemberStatus.PENDING,
       },
-      relations: {
-        user: true,
-      },
-      order: {
-        id: 'DESC',
-      },
+      relations: { user: true },
+      order: { id: 'DESC' },
     });
 
-    // 3. Return volunteer details
     return requests.map((request) => ({
       id: request.id,
       volunteerId: request.user.id,
@@ -444,20 +436,121 @@ export class OrganisationsService {
     }));
   }
 
+  async reviewMemberRequest(
+    organisationId: string,
+    membershipId: string,
+    ownerId: string,
+    dto: ReviewOrganisationMemberDto,
+  ) {
+    const ownerMembership = await this.members.findOne({
+      where: {
+        organisation: { id: organisationId },
+        user: { id: ownerId },
+        role: OrganisationMemberRole.OWNER,
+        status: OrganisationMemberStatus.APPROVED,
+      },
+      relations: { user: true },
+    });
+
+    if (!ownerMembership) throw new NotFoundException('Organisation not found');
+
+    const member = await this.members.findOne({
+      where: {
+        id: membershipId,
+        organisation: { id: organisationId },
+        status: OrganisationMemberStatus.PENDING,
+      },
+      relations: { user: true },
+    });
+
+    if (!member) throw new NotFoundException('Pending membership request not found');
+
+    member.status = dto.status;
+
+    if (dto.status === OrganisationMemberStatus.APPROVED) {
+      if (!dto.role) throw new BadRequestException('Role is required for approval');
+      member.role = dto.role;
+    }
+
+    member.decidedBy = ownerMembership.user;
+    member.decidedAt = new Date();
+
+    const savedMember = await this.members.save(member);
+    const approved = savedMember.status === OrganisationMemberStatus.APPROVED;
+
+    await this.notifications.create({
+      userId: savedMember.user.id,
+      type: NotificationType.SYSTEM,
+      title: approved ? 'Membership request approved' : 'Membership request rejected',
+      body: approved
+        ? 'Your request to join the organisation has been approved.'
+        : 'Your request to join the organisation has been rejected.',
+      referenceId: organisationId,
+      referenceType: 'organisation_membership',
+    });
+
+    return {
+      membershipId: savedMember.id,
+      status: savedMember.status,
+      role: savedMember.role,
+      decidedAt: savedMember.decidedAt,
+    };
+  }
+
+  async removeMember(organisationId: string, membershipId: string, ownerId: string) {
+    const ownerMembership = await this.members.findOne({
+      where: {
+        organisation: { id: organisationId },
+        user: { id: ownerId },
+        role: OrganisationMemberRole.OWNER,
+        status: OrganisationMemberStatus.APPROVED,
+      },
+    });
+
+    if (!ownerMembership) throw new NotFoundException('Organisation not found');
+
+    const member = await this.members.findOne({
+      where: {
+        id: membershipId,
+        organisation: { id: organisationId },
+        status: OrganisationMemberStatus.APPROVED,
+      },
+      relations: { user: true },
+    });
+
+    if (!member) throw new NotFoundException('Approved member not found');
+
+    if (member.role === OrganisationMemberRole.OWNER) {
+      throw new BadRequestException('An owner cannot remove another owner');
+    }
+
+    member.status = OrganisationMemberStatus.REMOVED;
+    const savedMember = await this.members.save(member);
+
+    await this.notifications.create({
+      userId: savedMember.user.id,
+      type: NotificationType.SYSTEM,
+      title: 'Removed from organisation',
+      body: 'You have been removed from the organisation.',
+      referenceId: organisationId,
+      referenceType: 'organisation_membership',
+    });
+
+    return {
+      membershipId: savedMember.id,
+      status: savedMember.status,
+      message: 'Member removed successfully',
+    };
+  }
 
   async decideMembershipRequest(
     userId: string,
     membershipId: string,
     status: OrganisationMemberStatus.APPROVED | OrganisationMemberStatus.REJECTED,
   ) {
-    // 1. Find the organisation owned by the logged-in user
     const organisation = await this.findByOwner(userId);
+    if (!organisation) throw new NotFoundException('Organisation not found');
 
-    if (!organisation) {
-      throw new NotFoundException('Organisation not found');
-    }
-
-    // 2. Find the membership request
     const membership = await this.members.findOne({
       where: {
         id: membershipId,
@@ -466,11 +559,8 @@ export class OrganisationsService {
       },
     });
 
-    if (!membership) {
-      throw new NotFoundException('Pending membership request not found');
-    }
+    if (!membership) throw new NotFoundException('Pending membership request not found');
 
-    // 3. Update the request status
     membership.status = status;
     membership.decidedBy = { id: userId } as User;
     membership.decidedAt = new Date();
@@ -483,7 +573,6 @@ export class OrganisationsService {
       message: `Membership request ${status} successfully`,
     };
   }
-
 
   async getById(
     id: string,
@@ -582,7 +671,64 @@ export class OrganisationsService {
       reviewCount: await this.reviews.count({ where: { given_to: { id: userId } } }),
     };
   }
+  async transferOwnership(
+  organisationId: string,
+  ownerId: string,
+  input: TransferOwnershipDto,
+) {
+  return this.dataSource.transaction(async (manager) => {
+    const membersRepo = manager.getRepository(OrganisationMember);
 
+    // Check and lock the current owner's membership
+    const currentOwner = await membersRepo.findOne({
+      where: {
+        organisation: { id: organisationId },
+        user: { id: ownerId },
+        role: OrganisationMemberRole.OWNER,
+        status: OrganisationMemberStatus.APPROVED,
+      },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (!currentOwner) {
+      throw new NotFoundException('Current organisation owner not found');
+    }
+
+    // Find and lock the selected approved member
+    const newOwner = await membersRepo.findOne({
+      where: {
+        id: input.newOwnerMembershipId,
+        organisation: { id: organisationId },
+        status: OrganisationMemberStatus.APPROVED,
+      },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (!newOwner) {
+      throw new NotFoundException('Approved member not found');
+    }
+
+    if (newOwner.id === currentOwner.id) {
+      throw new BadRequestException('You are already the organisation owner');
+    }
+
+    if (newOwner.role === OrganisationMemberRole.OWNER) {
+      throw new ConflictException('Selected member is already an owner');
+    }
+
+    // Transfer both roles
+    currentOwner.role = OrganisationMemberRole.RECRUITER;
+    newOwner.role = OrganisationMemberRole.OWNER;
+
+    await membersRepo.save([currentOwner, newOwner]);
+
+    return {
+      message: 'Ownership transferred successfully',
+      previousOwnerMembershipId: currentOwner.id,
+      newOwnerMembershipId: newOwner.id,
+    };
+  });
+}
   private isUniqueViolation(error: unknown): boolean {
     if (typeof error !== 'object' || error === null) return false;
     const queryError = error as { code?: string; driverError?: { code?: string } };
